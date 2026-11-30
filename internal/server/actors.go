@@ -23,6 +23,7 @@ import (
 type embyConn struct {
 	base      *url.URL
 	key       string
+	user      string
 	libraries []string
 }
 
@@ -36,6 +37,7 @@ func (s *Server) embyConnection() (embyConn, error) {
 		Emby struct {
 			Address   string `json:"server_address"`
 			Key       string `json:"api_key"`
+			UserID    string `json:"user_id"`
 			Libraries string `json:"library_ids"`
 		} `json:"emby_config"`
 	}
@@ -52,7 +54,7 @@ func (s *Server) embyConnection() (embyConn, error) {
 	}
 	base.Path = strings.TrimRight(base.Path, "/")
 	base.RawQuery, base.Fragment = "", ""
-	conn := embyConn{base: base, key: key}
+	conn := embyConn{base: base, key: key, user: strings.TrimSpace(actress.Emby.UserID)}
 	for _, id := range strings.Split(actress.Emby.Libraries, ",") {
 		if id = strings.TrimSpace(id); id != "" {
 			conn.libraries = append(conn.libraries, id)
@@ -63,7 +65,63 @@ func (s *Server) embyConnection() (embyConn, error) {
 
 // signature 用于判断连接或媒体库选择是否变化，变化后缓存失效。
 func (c embyConn) signature() string {
-	return c.base.String() + "|" + c.key + "|" + strings.Join(c.libraries, ",")
+	return c.base.String() + "|" + c.key + "|" + c.user + "|" + strings.Join(c.libraries, ",")
+}
+
+// userID 返回要读写收藏的 Emby 用户：配置里填了就用配置，否则取服务器上的第一个用户。
+// 收藏是「用户维度」的状态，接口都带 /Users/{id}/。
+func (c embyConn) userID(ctx context.Context) (string, error) {
+	if c.user != "" {
+		return c.user, nil
+	}
+	var users []struct {
+		ID string `json:"Id"`
+	}
+	if err := c.getJSON(ctx, "/Users", nil, 1<<20, &users); err != nil {
+		return "", err
+	}
+	if len(users) == 0 || users[0].ID == "" {
+		return "", errors.New("Emby 服务器上没有可用的用户")
+	}
+	return users[0].ID, nil
+}
+
+// favoriteActorIDs 返回已收藏的演员 ID 集合。Emby 的 People 里不带用户数据，
+// 只能单独查一次「已收藏的 Person」，反而比逐个查省请求。
+func (c embyConn) favoriteActorIDs(ctx context.Context) (map[string]bool, error) {
+	user, err := c.userID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := url.Values{
+		"Recursive": {"true"}, "IncludeItemTypes": {"Person"}, "IsFavorite": {"true"},
+		"UserId": {user}, "Limit": {"2000"}, "Fields": {"Type"},
+	}
+	var payload struct {
+		Items []struct {
+			ID string `json:"Id"`
+		} `json:"Items"`
+	}
+	if err := c.getJSON(ctx, "/Items", query, 16<<20, &payload); err != nil {
+		return nil, err
+	}
+	favorites := make(map[string]bool, len(payload.Items))
+	for _, item := range payload.Items {
+		favorites[item.ID] = true
+	}
+	return favorites, nil
+}
+
+// actorFavorites 返回演员的收藏状态。收藏在 Emby 里随时可能变（包括用户在 Emby 里改），
+// 而演员列表本身缓存 10 分钟，所以收藏状态不能跟着缓存：每次请求单独查一次。
+// 查询失败时返回空集合，不影响列表显示。
+func (s *Server) actorFavorites(ctx context.Context, conn embyConn) map[string]bool {
+	favorites, err := conn.favoriteActorIDs(ctx)
+	if err != nil {
+		slog.Warn("[actors] 读取 Emby 收藏失败", "error", err)
+		return map[string]bool{}
+	}
+	return favorites
 }
 
 func (c embyConn) endpoint(path string, query url.Values) string {
@@ -111,6 +169,7 @@ func (c embyConn) getJSON(ctx context.Context, path string, query url.Values, li
 }
 
 // embyActor 是演员列表里的一位演员，从媒体库影片的演职人员汇总得到。
+// 收藏状态不放在这里：它在 Emby 里随时可能被改，按请求实时查询。
 type embyActor struct {
 	ID       string
 	Name     string
@@ -299,6 +358,7 @@ func (s *Server) listActors(w http.ResponseWriter, r *http.Request) {
 	mapping, lang, custom := s.actorMappingState()
 	gallery := s.gallery.snapshot()
 	s.gallery.ensureLoaded(s)
+	favorites := s.actorFavorites(r.Context(), conn)
 	type item struct {
 		ID       string `json:"id"`
 		Name     string `json:"name"`
@@ -306,6 +366,7 @@ func (s *Server) listActors(w http.ResponseWriter, r *http.Request) {
 		Image    string `json:"image,omitempty"`
 		Movies   int    `json:"movies"`
 		Photos   int    `json:"photos"`
+		Favorite bool   `json:"favorite"`
 		Search   string `json:"search"`
 	}
 	items := make([]item, 0, len(actors))
@@ -314,7 +375,8 @@ func (s *Server) listActors(w http.ResponseWriter, r *http.Request) {
 		items = append(items, item{
 			ID: actor.ID, Name: actorDisplay(actor.Name, mapping, lang), EmbyName: actor.Name,
 			Image: s.actorImageURL(actor), Movies: actor.Movies, Photos: len(gallery.jalbumPhotos(names)),
-			Search: strings.ToLower(strings.Join(names, " ")),
+			Favorite: favorites[actor.ID],
+			Search:   strings.ToLower(strings.Join(names, " ")),
 		})
 	}
 	writeJSON(w, 200, object{"data": items, "sources": s.gallery.status(), "mapping": object{"custom": custom}})
@@ -404,10 +466,11 @@ func (s *Server) getActor(w http.ResponseWriter, r *http.Request) {
 	matchNames := actorNames(person.Name, mapping)
 	gallery := s.gallery.snapshot()
 	s.gallery.ensureLoaded(s)
+	favorites := s.actorFavorites(r.Context(), conn)
 	writeJSON(w, 200, object{
 		"id": person.ID, "name": actorDisplay(person.Name, mapping, lang), "emby_name": person.Name,
 		"overview": person.Overview, "image": s.actorImageURL(actor), "emby_url": s.embyItemURL(conn, serverID, person.ID),
-		"names": names, "match_names": matchNames, "movies": list,
+		"names": names, "match_names": matchNames, "movies": list, "favorite": favorites[person.ID],
 		"gfriends": gallery.gfriendsImages(matchNames), "jalbum": gallery.jalbumPhotos(matchNames),
 		"sources": s.gallery.status(), "mapping": object{"custom": custom, "editable": !custom},
 	})
@@ -537,4 +600,51 @@ func (s *Server) setActorImage(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("[actors] 已更新头像", "id", r.PathValue("id"), "source", request.Source)
 	writeJSON(w, 200, object{"success": true, "image": s.actorImageURL(embyActor{ID: r.PathValue("id"), ImageTag: tag})})
+}
+
+// setActorFavorite 提供 PUT /api/actors/{id}/favorite：把收藏状态写回 Emby。
+// 收藏是 Emby 里用户维度的数据，转发到 /Users/{user}/FavoriteItems/{id}，本地不存任何副本。
+func (s *Server) setActorFavorite(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Favorite bool `json:"favorite"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		fail(w, 400, "invalid_body", "请求格式错误")
+		return
+	}
+	id := r.PathValue("id")
+	conn, err := s.embyConnection()
+	if err != nil {
+		embyFailure(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	if _, _, err := s.actorDir.load(ctx, conn, false); err != nil {
+		embyFailure(w, err)
+		return
+	}
+	if _, ok := s.actorDir.get(id); !ok {
+		fail(w, 404, "actor_not_found", "没有这位演员，请先刷新演员列表")
+		return
+	}
+	user, err := conn.userID(ctx)
+	if err != nil {
+		embyFailure(w, err)
+		return
+	}
+	method := http.MethodDelete
+	if request.Favorite {
+		method = http.MethodPost
+	}
+	response, err := conn.send(ctx, method, "/Users/"+url.PathEscape(user)+"/FavoriteItems/"+url.PathEscape(id), nil, nil, "")
+	if err != nil {
+		embyFailure(w, err)
+		return
+	}
+	response.Body.Close()
+	slog.Info("[actors] 更新收藏", "id", id, "favorite", request.Favorite)
+	writeJSON(w, 200, object{"favorite": request.Favorite})
 }

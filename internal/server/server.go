@@ -227,6 +227,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/emby/items/{id}/image", s.actorImage) // 影片封面，与演员头像相同的转发方式
 	s.mux.HandleFunc("POST /api/actors/{id}/image", s.setActorImage)
 	s.mux.HandleFunc("PUT /api/actors/{id}/names", s.updateActorNames)
+	s.mux.HandleFunc("PUT /api/actors/{id}/favorite", s.setActorFavorite)
 }
 
 func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {

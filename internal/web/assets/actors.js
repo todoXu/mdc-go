@@ -71,6 +71,9 @@ const galleryURL = (source, path) => `/api/actor-gallery/${source}/image?path=${
 const hashQuery = () => new URLSearchParams(location.hash.split('?')[1] || '');
 const initial = (name) => h([...String(name || '?')][0]);
 
+// 心形图标：和项目内其他图标同一套描边风格，收藏时填充。
+const heart = (filled) => `<svg viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+
 // 从演员详情返回列表时恢复滚动位置和列表状态（页码、筛选、搜索）。
 const returnKey = 'actors-return';
 function takeActorReturn() {
@@ -126,11 +129,17 @@ function sourceCard(id, state) {
   return `<div class="panel actor-src"><div class="actor-src-icon actor-src-${id}">${id === 'gfriends' ? 'G' : 'J'}</div><div class="actor-src-text"><b>${sourceNames[id]}</b><small title="${detail}">${detail}</small></div>${status}<button class="button small" type="button" data-refresh-source="${id}" ${state.state === 'loading' ? 'disabled' : ''}>更新</button></div>`;
 }
 
-function actorCard(actor) {
+function actorCard(actor, selected) {
   const picture = actor.image
     ? `<img src="${h(actor.image)}" alt="" loading="lazy" decoding="async">`
     : `<span class="actor-initial">${initial(actor.name)}</span><span class="actor-flag">无头像</span>`;
-  return `<a class="actor-card" href="#/actors/${encodeURIComponent(actor.id)}"><div class="actor-photo${actor.image ? '' : ' actor-photo-empty'}">${picture}${actor.photos ? `<span class="actor-count">写真 ${actor.photos}</span>` : ''}</div><div class="actor-card-info"><b title="${h(actor.name)}">${h(actor.name)}</b><small>${actor.movies} 部作品</small></div></a>`;
+  return `<div class="actor-card${selected ? ' selected' : ''}" data-actor-id="${h(actor.id)}">`
+    + `<a class="actor-card-link" href="#/actors/${encodeURIComponent(actor.id)}">`
+    + `<div class="actor-photo${actor.image ? '' : ' actor-photo-empty'}">${picture}${actor.photos ? `<span class="actor-count">写真 ${actor.photos}</span>` : ''}</div>`
+    + `<div class="actor-card-info"><b title="${h(actor.name)}">${h(actor.name)}</b><small>${actor.movies} 部作品</small></div></a>`
+    + `<label class="poster-check" title="选择"><input type="checkbox" data-actor-select="${h(actor.id)}" aria-label="选择演员 ${h(actor.name)}"${selected ? ' checked' : ''}></label>`
+    + (actor.favorite ? `<span class="actor-fav-mark" title="已收藏">${heart(true)}</span>` : '')
+    + `</div>`;
 }
 
 function embyMissing(heading, message) {
@@ -149,14 +158,16 @@ export async function actorsPage({ heading, toast, reload }) {
   }
   const actors = data.data || [];
   const missing = actors.filter((actor) => !actor.image).length;
+  const favorites = actors.filter((actor) => actor.favorite).length;
   return {
     html: heading('演员管理', `Emby 媒体库中的演员，名字按映射表显示。共 ${actors.length} 位`,
       '<div class="actor-heading-actions"><button class="button" type="button" id="actor-refresh">↻ 从 Emby 刷新</button><button class="button primary" type="button" id="actor-fill">🖼 为无头像演员补头像</button></div>')
       + `<div class="actor-sources">${Object.entries(data.sources || {}).map(([id, state]) => sourceCard(id, state)).join('')}</div>`
       + '<div class="fill-progress" id="fill-progress" hidden></div>'
       + `<section class="panel"><div class="toolbar actor-toolbar"><div class="tabs">
-          <button data-actor-filter="all">全部 ${actors.length}</button><button data-actor-filter="missing">无头像 ${missing}</button>
+          <button data-actor-filter="all">全部 <span data-actor-count="all">${actors.length}</span></button><button data-actor-filter="fav">已收藏 <span data-actor-count="fav">${favorites}</span></button><button data-actor-filter="missing">无头像 <span data-actor-count="missing">${missing}</span></button>
         </div><input class="search" id="actor-search" aria-label="搜索演员" placeholder="搜索名字、别名（简繁日均可）…"><select id="actor-sort" aria-label="排序"><option value="movies">按作品数 ↓</option><option value="name">按名字</option></select></div>
+        <div class="record-selection" id="actor-selection"><span class="record-selection-count"></span><button type="button" class="record-select-btn" data-actor-select="page">全选本页</button><button type="button" class="record-select-btn" data-actor-select="none">清除选择</button><div class="record-selection-actions"><button type="button" class="record-select-btn" data-actor-bulk="fav">收藏</button><button type="button" class="record-select-btn" data-actor-bulk="unfav">取消收藏</button></div></div>
         <div class="actor-grid" id="actor-grid"></div><div id="actor-empty"></div>
         <div class="actor-pager"><button class="button small" type="button" id="actor-prev">‹ 上一页</button><span id="actor-page-info"></span><button class="button small" type="button" id="actor-next">下一页 ›</button>${jumpHTML('actor-page-input')}</div></section>`,
     bind() {
@@ -169,9 +180,14 @@ export async function actorsPage({ heading, toast, reload }) {
       }
       const shouldRestore = Boolean(returnState) && returnState.hash === location.hash;
       const query = hashQuery();
-      let filter = query.get('filter') === 'missing' ? 'missing' : 'all';
+      const filterParam = query.get('filter');
+      let filter = filterParam === 'missing' || filterParam === 'fav' ? filterParam : 'all';
       let sort = query.get('sort') === 'name' ? 'name' : 'movies';
       let page = Math.max(1, Number(query.get('page')) || 1);
+      // 多选：勾选后批量收藏；收藏状态始终以 Emby 为准，这里只做乐观更新。
+      const selected = new Set();
+      let pageRows = [];
+      let busy = false;
       const search = document.querySelector('#actor-search');
       search.value = query.get('q') || '';
       document.querySelector('#actor-sort').value = sort;
@@ -184,9 +200,55 @@ export async function actorsPage({ heading, toast, reload }) {
         if (page > 1) params.set('page', String(page));
         history.replaceState(null, '', `${location.pathname}${location.search}#/actors${params.toString() ? `?${params}` : ''}`);
       };
+      // 收藏数量会变，筛选页签上的数字跟着刷新。
+      const refreshCounts = () => {
+        const counts = {
+          all: actors.length,
+          fav: actors.filter((actor) => actor.favorite).length,
+          missing: actors.filter((actor) => !actor.image).length,
+        };
+        Object.entries(counts).forEach(([key, value]) => {
+          const target = document.querySelector(`[data-actor-count="${key}"]`);
+          if (target) target.textContent = value;
+        });
+      };
+      // 选择栏：数量、全选状态、按钮可用性。
+      function updateSelection() {
+        const box = document.querySelector('#actor-selection');
+        if (!box) return;
+        const pageAll = pageRows.length > 0 && pageRows.every((actor) => selected.has(actor.id));
+        box.querySelector('.record-selection-count').textContent = `已选择 ${selected.size} 位演员`;
+        box.querySelector('[data-actor-select="page"]').textContent = pageAll ? '取消全选本页' : '全选本页';
+        box.querySelector('[data-actor-select="page"]').disabled = !pageRows.length;
+        box.querySelector('[data-actor-select="none"]').disabled = selected.size === 0;
+        box.querySelectorAll('[data-actor-bulk]').forEach((button) => { button.disabled = selected.size === 0 || busy; });
+      }
+      // 批量收藏：逐位写回 Emby；成功不弹窗，失败最后汇总提示。
+      async function bulkFavorite(favorite) {
+        const targets = [...selected].map((id) => actors.find((actor) => actor.id === id)).filter((actor) => actor && actor.favorite !== favorite);
+        if (!targets.length) {
+          selected.clear();
+          render();
+          return;
+        }
+        busy = true;
+        updateSelection();
+        let failed = 0;
+        for (const actor of targets) {
+          try {
+            await api('/api/actors/' + encodeURIComponent(actor.id) + '/favorite', { method: 'PUT', body: { favorite } });
+            actor.favorite = favorite;
+          } catch { failed++; }
+        }
+        busy = false;
+        selected.clear();
+        refreshCounts();
+        render();
+        if (failed) toast(`${failed} 位演员${favorite ? '收藏' : '取消收藏'}失败，请稍后重试`, true);
+      }
       const render = () => {
         const keyword = search.value.trim().toLowerCase();
-        let rows = actors.filter((actor) => (filter === 'all' || !actor.image)
+        let rows = actors.filter((actor) => (filter === 'all' || (filter === 'fav' ? actor.favorite : !actor.image))
           && (!keyword || actor.name.toLowerCase().includes(keyword) || actor.search.includes(keyword)));
         rows = rows.sort(sort === 'name' ? (a, b) => collator.compare(a.name, b.name) : (a, b) => b.movies - a.movies || collator.compare(a.name, b.name));
         const pageSize = gridColumns(document.querySelector('#actor-grid')) * listRows;
@@ -194,8 +256,10 @@ export async function actorsPage({ heading, toast, reload }) {
         page = Math.min(page, pages);
         syncURL();
         document.querySelectorAll('[data-actor-filter]').forEach((button) => button.classList.toggle('active', button.dataset.actorFilter === filter));
-        document.querySelector('#actor-grid').innerHTML = rows.slice((page - 1) * pageSize, page * pageSize).map(actorCard).join('');
-        document.querySelector('#actor-empty').innerHTML = rows.length ? '' : `<div class="empty"><div class="empty-icon">♙</div><h3>没有找到演员</h3><p>${keyword ? '试试其他名字或别名。' : '当前筛选下没有演员。'}</p></div>`;
+        pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+        document.querySelector('#actor-grid').innerHTML = pageRows.map((actor) => actorCard(actor, selected.has(actor.id))).join('');
+        updateSelection();
+        document.querySelector('#actor-empty').innerHTML = rows.length ? '' : `<div class="empty"><div class="empty-icon">♙</div><h3>没有找到演员</h3><p>${keyword ? '试试其他名字或别名。' : filter === 'fav' ? '还没有收藏的演员。' : '当前筛选下没有演员。'}</p></div>`;
         document.querySelector('#actor-page-info').textContent = `第 ${page} / ${pages} 页 · ${rows.length} 位`;
         document.querySelector('#actor-prev').disabled = page <= 1;
         document.querySelector('#actor-next').disabled = page >= pages;
@@ -206,6 +270,33 @@ export async function actorsPage({ heading, toast, reload }) {
         });
       };
       document.querySelectorAll('[data-actor-filter]').forEach((button) => { button.onclick = () => { filter = button.dataset.actorFilter; page = 1; render(); }; });
+      // 勾选演员；点卡片其它位置仍进详情（链接在卡片里）。
+      document.querySelector('#actor-grid').addEventListener('change', (event) => {
+        const box = event.target.closest('[data-actor-select]');
+        if (!box) return;
+        if (box.checked) selected.add(box.dataset.actorSelect); else selected.delete(box.dataset.actorSelect);
+        box.closest('.actor-card').classList.toggle('selected', box.checked);
+        updateSelection();
+      });
+      // 选择栏：全选本页 / 清除 / 批量收藏。
+      document.querySelector('#actor-selection').addEventListener('click', (event) => {
+        if (busy) return;
+        const action = event.target.closest('[data-actor-select]')?.dataset.actorSelect;
+        if (action === 'page') {
+          const pageAll = pageRows.length > 0 && pageRows.every((actor) => selected.has(actor.id));
+          pageRows.forEach((actor) => { if (pageAll) selected.delete(actor.id); else selected.add(actor.id); });
+          render();
+          return;
+        }
+        if (action === 'none') {
+          selected.clear();
+          render();
+          return;
+        }
+        const bulk = event.target.closest('[data-actor-bulk]')?.dataset.actorBulk;
+        if (bulk === 'fav') bulkFavorite(true);
+        if (bulk === 'unfav') bulkFavorite(false);
+      });
       search.oninput = () => { page = 1; render(); };
       document.querySelector('#actor-sort').onchange = (event) => { sort = event.target.value; page = 1; render(); };
       document.querySelector('#actor-prev').onclick = () => { page--; render(); window.scrollTo(0, 0); };
@@ -469,6 +560,8 @@ export async function actorDetailPage(id, { heading, toast, reload }) {
       <section class="panel actor-detail">
         <div class="actor-side">
           <div class="actor-avatar">${actor.image ? `<img src="${h(actor.image)}" alt="${h(actor.name)} 头像">` : `<span class="actor-initial">${initial(actor.name)}</span>`}</div>
+          <button class="button actor-fav-wide${actor.favorite ? ' on' : ''}" type="button" id="actor-favorite" aria-pressed="${Boolean(actor.favorite)}">${heart(Boolean(actor.favorite))}<span class="label">${actor.favorite ? '已收藏' : '收藏'}</span></button>
+          <p class="actor-fav-note">收藏会同步到 Emby 的演员条目</p>
           <button class="button primary" type="button" id="actor-avatar">🖼 修改头像</button>
           <button class="button" type="button" id="actor-names">✎ 编辑名字</button>
           <a class="button" href="${h(actor.emby_url)}" target="_blank" rel="noopener noreferrer">▶ 在 Emby 中查看 ↗</a>
@@ -487,6 +580,25 @@ export async function actorDetailPage(id, { heading, toast, reload }) {
         </div>
       </section>`,
     bind() {
+      // 收藏：直接写回 Emby（PUT），按钮只负责发请求和更新自己的外观。
+      const favoriteButton = document.querySelector('#actor-favorite');
+      if (favoriteButton) {
+        favoriteButton.onclick = async () => {
+          const next = !favoriteButton.classList.contains('on');
+          favoriteButton.disabled = true;
+          try {
+            await api('/api/actors/' + encodeURIComponent(actor.id) + '/favorite', { method: 'PUT', body: { favorite: next } });
+            actor.favorite = next;
+            favoriteButton.classList.toggle('on', next);
+            favoriteButton.setAttribute('aria-pressed', String(next));
+            favoriteButton.innerHTML = heart(next) + `<span class="label">${next ? '已收藏' : '收藏'}</span>`;
+          } catch (error) {
+            toast('收藏失败：' + error.message, true);
+          } finally {
+            favoriteButton.disabled = false;
+          }
+        };
+      }
       const urls = actor.jalbum.map((path) => galleryURL('jalbum', path));
       const showPhotos = (count) => {
         const box = document.querySelector('#actor-photos');

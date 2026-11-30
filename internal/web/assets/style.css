@@ -2910,6 +2910,21 @@ label:has(input[type='radio']:not(:disabled)),
 .actor-toolbar { gap: 10px; }
 .actor-toolbar .search { margin-left: auto; width: 240px; }
 .actor-toolbar select { width: auto; }
+/* 排序下拉框与同栏的搜索框统一：去掉系统原生外观，自绘箭头 */
+.actor-toolbar select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 9px 30px 9px 12px;
+  border: 1px solid #e6eaf0;
+  border-radius: 6px;
+  background: #fafbfd url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%238a95a5'%20stroke-width='2.2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m6%209%206%206%206-6'/%3E%3C/svg%3E") no-repeat right 10px center;
+  background-size: 12px;
+  color: #59677c;
+  line-height: normal;
+  cursor: pointer;
+}
+.actor-toolbar select:hover { background-color: #f4f7fb; }
+.actor-toolbar select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .actor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; padding: 18px; }
 .actor-card { display: block; border: 1px solid #eceff4; border-radius: 9px; overflow: hidden; background: #fff; color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s; }
 .actor-card:hover { border-color: #c9d6f3; box-shadow: 0 6px 18px rgba(63, 111, 216, .1); transform: translateY(-1px); text-decoration: none; }
@@ -2922,12 +2937,27 @@ label:has(input[type='radio']:not(:disabled)),
 .actor-card-info { padding: 8px 10px; }
 .actor-card-info b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actor-card-info small { color: #8c96a4; font-size: 12px; }
+/* 卡片现在是 <div>，里面放链接和勾选框/收藏角标，所以需要定位上下文 */
+.actor-card { position: relative; }
+.actor-card-link { display: block; color: inherit; text-decoration: none; }
+.actor-card.selected { border-color: var(--blue); box-shadow: 0 0 0 2px #3f6fd833; }
+/* 选择框平时隐藏，悬停、已选中或键盘聚焦时出现 */
+.actor-card .poster-check { top: 8px; right: 8px; background: #00000066; }
+.actor-card:hover .poster-check, .actor-card.selected .poster-check, .actor-card .poster-check:focus-within { opacity: 1; }
+/* 已收藏角标：白底 + 红心 */
+.actor-fav-mark { position: absolute; left: 8px; top: 8px; z-index: 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: #ffffffd9; color: #e5484d; box-shadow: 0 1px 4px #0003; }
+.actor-fav-mark svg { width: 15px; height: 15px; }
 .actor-pager { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 4px 0 20px; color: #6f7a8a; font-size: 12px; }
 .actor-empty { padding: 30px; }
 
 .actor-detail { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; padding: 24px; }
 .actor-side { display: flex; flex-direction: column; gap: 8px; }
 .actor-side .button { justify-content: center; }
+/* 收藏按钮：尺寸/字号/圆角都继承 .button，只有收藏态把心形染红 */
+.actor-fav-wide { width: 100%; }
+.actor-fav-wide svg { width: 17px; height: 17px; flex: none; }
+.actor-fav-wide.on svg { color: #e5484d; }
+.actor-fav-note { margin: -2px 0 2px; font-size: 11px; line-height: 1.6; color: #8c96a4; text-align: center; }
 .actor-avatar { aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: #eef1f6; display: grid; place-items: center; margin-bottom: 4px; }
 .actor-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .actor-avatar .actor-initial { font-size: 56px; }
