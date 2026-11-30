@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,8 +15,21 @@ import (
 	"time"
 
 	"mdcng-go/internal/server"
+	"mdcng-go/internal/tray"
 	"mdcng-go/internal/web"
 )
+
+// browseAddr 把监听地址换成浏览器能打开的地址：0.0.0.0 和 :: 换成 127.0.0.1。
+func browseAddr(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return listen
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port)
+}
 
 // appDir 返回程序文件所在的目录，data 和 plugins 默认放在这里，从哪个目录启动都一样。
 // go run 时程序在临时编译目录里，这时退回当前目录，方便开发。
@@ -48,6 +62,8 @@ func main() {
 	data := flag.String("data", filepath.Join(base, "data"), "runtime data directory (config, database, logs); created on first start")
 	plugins := flag.String("plugins", filepath.Join(base, "plugins"), "data source plugin directory; built-in plugins are written here on first start")
 	assets := flag.String("assets", "", "development only: serve frontend files from this directory instead of the embedded copy")
+	useTray := flag.Bool("tray", tray.Supported(), "Windows: show a notification-area icon and hide the console window")
+	keepConsole := flag.Bool("console", false, "with -tray, keep the console window visible")
 	flag.Parse()
 	// 日志按 system.log_level 过滤；读取配置之前使用默认等级。
 	server.SetupLogging(os.Stderr)
@@ -82,6 +98,27 @@ func main() {
 	// 访问地址直接打印到控制台，不受日志等级影响，方便确认程序已启动。
 	fmt.Fprintf(os.Stderr, "mdc-go %s listening on http://%s (data: %s)\n", server.Version, *addr, *data)
 	slog.Info("[main] 服务已启动", "listen", *addr)
+
+	// Windows 下默认显示托盘图标，把控制台窗口隐藏到后台；HTTP 服务在单独 goroutine 里跑，
+	// 主 goroutine 走窗口消息循环（Windows 要求消息循环固定在主线程）。
+	if *useTray && tray.Supported() {
+		serve := make(chan error, 1)
+		go func() { serve <- httpServer.ListenAndServe() }()
+		runErr := tray.Run(tray.Options{
+			Tooltip:     fmt.Sprintf("mdc-go %s · %s", server.Version, browseAddr(*addr)),
+			OpenURL:     "http://" + browseAddr(*addr),
+			KeepConsole: *keepConsole,
+			OnQuit:      stop,
+		})
+		if runErr != nil {
+			// 托盘不可用时退回后台运行，不影响服务本身。
+			slog.Error("[main] 托盘图标不可用，改为后台运行", "error", runErr)
+		}
+		if err := <-serve; err != nil && err != http.ErrServerClosed {
+			fatal("[main] HTTP 服务异常退出", "error", err)
+		}
+		return
+	}
 	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		fatal("[main] HTTP 服务异常退出", "error", err)
 	}
