@@ -221,7 +221,6 @@ const fieldHelp = {
   proxy: '支持填写 HTTP 或 SOCKS 代理地址',
   folder: '使用命名变量组合目录名称',
   file: '使用命名变量组合文件名称',
-  watcher_enabled: '目录监控功能正在接入',
 };
 let generation = 0,
   dirty = false,
@@ -252,9 +251,6 @@ function toast(message, error = false) {
   box.className = 'toast visible' + (error ? ' error' : '');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => box.classList.remove('visible'), 4500);
-}
-function notice() {
-  return '<div class="notice"><span>ⓘ</span><div><strong>开发预览</strong> · 数据源配置可以保存；刮削、文件整理及图片处理功能正在接入，暂不执行实际操作。</div></div>';
 }
 function heading(title, subtitle, action = '') {
   return `<div class="page-heading"><div><div class="eyebrow">MEDIA WORKSPACE</div><h1>${h(title)}</h1><p class="subtitle">${h(subtitle)}</p></div>${action}</div>`;
@@ -510,7 +506,6 @@ async function scrapeRecords(path) {
     return {
       html:
         heading('刮削记录', '选择一个监控目录库，查看该目录的自动刮削记录。') +
-        notice() +
         `<div class="record-overview"><div class="record-overview-head"><div><h2>监控目录库</h2><p>每个库独立统计和展示刮削记录。</p></div><div class="record-summary"><span>监控目录 <b>${directories.length}</b> 个</span><span>刮削记录 <b>${items.length}</b> 条</span></div></div>${
           groups.length
             ? `<div class="record-library-grid">${groups.map(libraryHTML).join('')}</div>`
@@ -533,7 +528,6 @@ async function scrapeRecords(path) {
         selected.path || '未命名监控目录',
         '<a class="button back-button" href="#/tasks"><span class="back-arrow">←</span>返回记录库</a>',
       ) +
-      notice() +
       `<section class="panel record-toolbar"><div class="toolbar"><div class="tabs">${[
         ['all', '全部'],
         ['waiting', '等待中'],

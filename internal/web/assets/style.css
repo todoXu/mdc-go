@@ -336,10 +336,6 @@ p {
   display: flex;
   gap: 10px;
 }
-.notice strong {
-  font-weight: 600;
-  color: #5372a5;
-}
 .stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
