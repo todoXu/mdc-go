@@ -1207,6 +1207,32 @@ main:has(.settings-layout) .subtitle {
   color: #8492a6;
   font-size: 12px;
 }
+.emby-new-actor-status {
+  min-width: 0;
+  line-height: 1.7;
+}
+.emby-new-actor-status strong {
+  display: block;
+  color: var(--text);
+  font-size: var(--settings-option-font-size);
+  font-weight: 400;
+}
+.emby-new-actor-status small,
+.emby-new-actor-failures {
+  display: block;
+  color: #8492a6;
+  font-size: 12px;
+}
+.emby-new-actor-error {
+  margin-top: 4px;
+  color: #bc3b4b;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.emby-new-actor-failures {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
 .emby-library-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

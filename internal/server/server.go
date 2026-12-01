@@ -76,6 +76,8 @@ type Server struct {
 	historySaved    map[string]struct{} // 数据库里已有的任务 ID，由 historyMu 保护；nil 表示未知，下次保存整表重写
 	actorDir        actorDirectory
 	avatarFill      avatarFillState
+	newActors       newActorState // 新演员入库时自动刮削头像
+	newActorWake    chan struct{}
 	embyRefresh     embyRefresher
 	gallery         galleryIndex
 	jobs            []scrapeJob
@@ -90,7 +92,7 @@ func New(dataDir string) (*Server, error) {
 }
 
 func NewWithPlugins(dataDir, pluginsDir string) (*Server, error) {
-	s := &Server{mux: http.NewServeMux(), statePath: filepath.Join(dataDir, "config.json"), watchWake: make(chan struct{}, 1), jobWake: make(chan struct{}, 1)}
+	s := &Server{mux: http.NewServeMux(), statePath: filepath.Join(dataDir, "config.json"), watchWake: make(chan struct{}, 1), jobWake: make(chan struct{}, 1), newActorWake: make(chan struct{}, 1)}
 	if err := seedDataFiles(dataDir); err != nil {
 		return nil, err
 	}
@@ -220,6 +222,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/actor-tools/fill-missing", s.startFillMissingAvatars)
 	s.mux.HandleFunc("GET /api/actor-tools/fill-missing", s.fillMissingAvatarStatus)
 	s.mux.HandleFunc("POST /api/actor-tools/fill-missing/cancel", s.cancelFillMissingAvatars)
+	s.mux.HandleFunc("GET /api/actor-tools/new-actors", s.newActorStatus)
 	s.mux.HandleFunc("POST /api/actor-gallery/{source}/refresh", s.refreshGallery)
 	s.mux.HandleFunc("GET /api/actor-gallery/{source}/image", s.galleryImageHandler)
 	s.mux.HandleFunc("GET /api/actors/{id}", s.getActor)
@@ -319,14 +322,19 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	if section == "actress" {
 		var settings struct {
 			Emby struct {
-				ServerAddress string `json:"server_address"`
-				APIKey        string `json:"api_key"`
-				AutoScrape    bool   `json:"auto_scrape_new_actors"`
-				Refresh       bool   `json:"refresh_after_scrape"`
+				ServerAddress string  `json:"server_address"`
+				APIKey        string  `json:"api_key"`
+				AutoScrape    bool    `json:"auto_scrape_new_actors"`
+				Interval      float64 `json:"new_actor_check_interval"`
+				Refresh       bool    `json:"refresh_after_scrape"`
 			} `json:"emby_config"`
 		}
 		if err := json.Unmarshal(next, &settings); err != nil {
 			fail(w, 400, "invalid_emby_config", "Emby 配置格式无效")
+			return
+		}
+		if interval := settings.Emby.Interval; interval < 1 || interval > 1440 || math.Trunc(interval) != interval {
+			fail(w, 400, "invalid_emby_config", "新演员检查周期须为 1～1440 分钟的整数")
 			return
 		}
 		address := strings.TrimSpace(settings.Emby.ServerAddress)
@@ -400,6 +408,9 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if section == "system" {
 		applyLogLevelConfig(next)
+	}
+	if section == "actress" {
+		s.newActorConfigSaved()
 	}
 	writeJSON(w, 200, object{"success": true})
 }

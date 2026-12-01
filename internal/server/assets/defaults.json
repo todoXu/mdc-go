@@ -4,6 +4,7 @@
       "api_key": "",
       "auto_scrape_new_actors": false,
       "library_ids": "",
+      "new_actor_check_interval": 10,
       "refresh_after_scrape": false,
       "server_address": "",
       "user_id": null

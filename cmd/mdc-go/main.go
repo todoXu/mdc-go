@@ -85,6 +85,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	app.StartWatcher(ctx)
+	app.StartNewActorWatcher(ctx)
 	// 每次启动时检查自定义演员映射表是否有更新；在后台进行，不阻塞启动。
 	go app.RefreshActorMapping(ctx)
 	go func() {

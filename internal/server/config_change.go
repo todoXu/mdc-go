@@ -8,9 +8,10 @@ import (
 )
 
 // configStopWhitelist 列出不会停止任务的配置键。只改动这些键时，即使内容有变化也不停止任务。
-// 目前只有日志相关的设置：日志等级、刷新间隔、自动刷新，它们只影响日志页面，不影响刮削。
+// 日志相关的设置（日志等级、刷新间隔、自动刷新）只影响日志页面；头像设置（Emby 连接、演员刮削）不影响影片刮削。
 var configStopWhitelist = map[string]map[string]bool{
-	"system": {"log_level": true, "log_refresh_interval": true, "log_auto_refresh": true},
+	"system":  {"log_level": true, "log_refresh_interval": true, "log_auto_refresh": true},
+	"actress": {"emby_config": true, "enabled": true, "overwrite_mode": true, "scrape_info": true, "scrape_pics": true},
 }
 
 // configChangeStopsTasks 判断这次保存是否应该停止任务：内容有变化，且修改了白名单之外的键。
