@@ -115,18 +115,21 @@ function base() { return (config.BaseURL || manifest.BaseURL).replace(/\/$/, "")
 
 ### host.request(url, options)
 
-发起一次 GET 请求，返回对象：
+发起一次 HTTP 请求（默认 GET），返回对象：
 
-- 文本模式：`{status, url, content_type, body}`
-- 二进制模式（`binary: true`）：`{status, url, content_type, body_base64}`
+- 文本模式：`{status, url, content_type, body, headers}`
+- 二进制模式（`binary: true`）：`{status, url, content_type, body_base64, headers}`
 
-`url` 是重定向后的最终地址。
+`url` 是重定向后的最终地址。`headers` 是响应头（键名小写，值已合并）；响应带 `Set-Cookie` 时另有数组字段 `set_cookie`，例如 `{set_cookie: ["sid=abc; Path=/; HttpOnly"]}`。
 
 `options` 可用字段：
 
 | 字段 | 说明 |
 | --- | --- |
+| `method` | `GET`（默认）、`POST`、`PUT`、`PATCH`、`DELETE`。 |
+| `body` | 请求体字符串，最多 1 MB；`GET` 不能带请求体。 |
 | `headers` | 对象，附加请求头。`Host`、`Cookie`、`User-Agent`、`Accept-Language`、`Content-Length` 不能通过这里设置。 |
+| `cookie` | 字符串，覆盖本次请求要发送的 Cookie（例如过验证后服务端下发的凭证）。 |
 | `accept_language` | 覆盖默认的 `zh-CN,zh;q=0.9,en;q=0.8`。 |
 | `referer` | 来源页地址，只接受 `http` 或 `https`。 |
 | `binary` | `true` 时返回 `body_base64`，图片或视频应使用此模式。 |
@@ -136,7 +139,25 @@ function base() { return (config.BaseURL || manifest.BaseURL).replace(/\/$/, "")
 
 - 普通请求体上限 4 MB，二进制 20 MB，预告片 64 MB。
 - 最多跟随 5 次重定向，且不能跨主机。
-- Cookie 只发送到与 `BaseURL` 同主机的请求。
+- 配置里的 Cookie 只发送到与 `BaseURL` 同主机的请求；`options.cookie` 不受此限制。
+
+### host.pow(salt, bits)
+
+求解站点常见的防爬挑战：找出最小的 `nonce`，使 `sha256(salt + ":" + nonce)` 的前 `bits` 位为 0，返回 `nonce`。
+
+浏览器里这是 Web Worker 算的，插件里直接在 Go 里算（20 位约百万次哈希，很快）。配合 `host.request` 的 `POST`、`cookie` 和响应里的 `set_cookie`，可以完整复现「先拿挑战、提交、再带凭证重试」的流程：
+
+```js
+var challenge = JSON.parse(host.request(api() + "/v1/ui/tick/a", {}).body);
+var nonce = host.pow(challenge.salt, challenge.bits);
+var verify = host.request(api() + "/v1/ui/tick/b", {
+  method: "POST",
+  headers: {accept: "application/json", "content-type": "application/json"},
+  body: JSON.stringify({challenge: challenge.challenge, salt: challenge.salt, bits: challenge.bits,
+    exp: challenge.exp, sig: challenge.sig, nonce: nonce})
+});
+```
+
 
 ### host.select(html, selector)
 

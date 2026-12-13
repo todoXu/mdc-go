@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "base_url": "https://api.sukebei.cv",
+  "cookies": "",
+  "user_agent": "",
+  "proxy": "",
+  "cooldown_seconds": 3,
+  "request_timeout": 20,
+  "trailer_timeout": 0,
+  "retry_times": 1,
+  "options": {}
+}

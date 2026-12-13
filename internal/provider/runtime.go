@@ -2,7 +2,9 @@ package provider
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -178,6 +181,14 @@ func (p *scriptSource) run(ctx context.Context, c Config, method string, args ..
 			}
 			return n
 		},
+		// pow 求解「sha256(salt+":"+nonce) 前 bits 位为 0」的 nonce。
+		// 放在 Go 侧算，因为 20 位挑战要算上百万次哈希，JS 引擎里太慢。
+		"pow": func(salt string, bits int) int {
+			if bits <= 0 || bits > 32 || len(salt) > 256 {
+				panic(vm.ToValue(map[string]string{"code": "plugin_error", "message": "PoW 参数无效"}))
+			}
+			return solveProofOfWork(salt, bits)
+		},
 	}
 	vm.Set("host", host)
 	vm.Set("config", c)
@@ -238,6 +249,32 @@ func errorCode(err error) string {
 func jsonValue(value any) ([]byte, error)       { return json.Marshal(value) }
 func decodeValue(data []byte, target any) error { return json.Unmarshal(data, target) }
 
+// solveProofOfWork 返回满足 sha256(salt+":"+nonce) 前 bits 位为 0 的最小 nonce 值，
+// 与站点浏览器的 pow.worker 算法一致（salt 与 nonce 之间是英文冒号，nonce 用十进制）。
+func solveProofOfWork(salt string, bits int) int {
+	prefix := salt + ":"
+	var threshold uint32
+	if bits < 32 {
+		threshold = uint32(1) << (32 - bits)
+	}
+	buf := make([]byte, 0, len(prefix)+16)
+	for nonce := 0; ; nonce++ {
+		buf = append(buf[:0], prefix...)
+		buf = strconv.AppendInt(buf, int64(nonce), 10)
+		sum := sha256.Sum256(buf)
+		head := binary.BigEndian.Uint32(sum[:4])
+		if bits >= 32 {
+			if head == 0 {
+				return nonce
+			}
+			continue
+		}
+		if head < threshold {
+			return nonce
+		}
+	}
+}
+
 // request is a site-agnostic capability. The plugin chooses every URL, header
 // and response interpretation; the host bounds network and memory use.
 func (p *scriptSource) request(ctx context.Context, c Config, address string, opts map[string]any) (map[string]any, error) {
@@ -247,6 +284,26 @@ func (p *scriptSource) request(ctx context.Context, c Config, address string, op
 	}
 	binary, _ := opts["binary"].(bool)
 	trailer := opts["media"] == "trailer"
+	// 默认 GET；需要提交表单或验证挑战时插件可以指定其它方法（只允许这几种）。
+	method := http.MethodGet
+	if requested, ok := opts["method"].(string); ok && requested != "" {
+		method = strings.ToUpper(strings.TrimSpace(requested))
+		switch method {
+		case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		default:
+			return nil, issue("invalid_config", "插件请求方法无效")
+		}
+	}
+	var payload io.Reader
+	if body, ok := opts["body"].(string); ok && body != "" {
+		if method == http.MethodGet {
+			return nil, issue("invalid_config", "GET 请求不能带请求体")
+		}
+		if len(body) > 1<<20 {
+			return nil, issue("invalid_config", "插件请求体超过 1 MB")
+		}
+		payload = strings.NewReader(body)
+	}
 	limit := int64(4 << 20)
 	if binary {
 		limit = 20 << 20
@@ -306,7 +363,7 @@ func (p *scriptSource) request(ctx context.Context, c Config, address string, op
 		}
 		return nil
 	}}
-	req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
+	req, err := http.NewRequestWithContext(ctx, method, address, payload)
 	if err != nil {
 		return nil, issue("invalid_config", "无法创建请求")
 	}
@@ -349,6 +406,13 @@ func (p *scriptSource) request(ctx context.Context, c Config, address string, op
 	if configured != nil && u.Host == configured.Host && c.Cookies != "" {
 		req.Header.Set("Cookie", c.Cookies)
 	}
+	// 插件自己拿到的 Cookie（例如过了站点验证后服务端下发的）优先于配置里的。
+	if custom, ok := opts["cookie"].(string); ok && custom != "" {
+		if strings.ContainsAny(custom, "\r\n") {
+			return nil, issue("invalid_config", "插件 Cookie 无效")
+		}
+		req.Header.Set("Cookie", custom)
+	}
 	if referer, ok := opts["referer"].(string); ok && referer != "" {
 		page, err := url.Parse(referer)
 		if err != nil || page == nil || page.Host == "" || (page.Scheme != "http" && page.Scheme != "https") {
@@ -372,6 +436,19 @@ func (p *scriptSource) request(ctx context.Context, c Config, address string, op
 		return nil, issue("invalid_page", "来源内容过大")
 	}
 	result := map[string]any{"status": response.StatusCode, "url": response.Request.URL.String(), "content_type": response.Header.Get("Content-Type")}
+	// 把响应头交给插件：过验证时要从 Set-Cookie 里取服务端下发的凭证。
+	headers := map[string]any{}
+	for name, values := range response.Header {
+		headers[strings.ToLower(name)] = strings.Join(values, ", ")
+	}
+	result["headers"] = headers
+	if cookies := response.Header.Values("Set-Cookie"); len(cookies) > 0 {
+		setCookies := make([]any, 0, len(cookies))
+		for _, cookie := range cookies {
+			setCookies = append(setCookies, cookie)
+		}
+		result["set_cookie"] = setCookies
+	}
 	if binary {
 		result["body_base64"] = base64.StdEncoding.EncodeToString(body)
 	} else {
