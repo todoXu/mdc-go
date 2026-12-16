@@ -1,0 +1,10 @@
+{
+  "api_version": 2,
+  "id": "javdbmobile",
+  "name": "javdbmobile",
+  "version": "1.2.0",
+  "engine": "javascript-v1",
+  "base_url": "https://jdforrepam.com",
+  "login": true,
+  "input_hint": "ABP-100；在扩展配置里填 username/password，然后在配置页点击「账号登录」输入图形验证码；登录成功后 token 会自动保存。也可以只填 token 跳过登录。"
+}

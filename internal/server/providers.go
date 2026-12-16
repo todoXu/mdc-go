@@ -26,6 +26,7 @@ func (s *Server) providerRoutes() {
 	s.mux.HandleFunc("PUT /api/providers/{id}/config", s.saveProviderConfig)
 	s.mux.HandleFunc("POST /api/providers/{id}/test", s.testProvider)
 	s.mux.HandleFunc("POST /api/providers/{id}/fetch", s.fetchProvider)
+	s.mux.HandleFunc("POST /api/providers/{id}/login", s.loginProvider)
 }
 func (s *Server) installProvider(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
@@ -90,7 +91,7 @@ func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
 		if base == "" {
 			base = m.BaseURL
 		}
-		result = append(result, object{"id": m.ID, "name": m.Name, "version": m.Version, "engine": m.Engine, "base_url": base, "enabled": c.Enabled, "input_hint": m.InputHint, "builtin": m.Builtin})
+		result = append(result, object{"id": m.ID, "name": m.Name, "version": m.Version, "engine": m.Engine, "base_url": base, "enabled": c.Enabled, "input_hint": m.InputHint, "login": m.Login, "builtin": m.Builtin})
 	}
 	writeJSON(w, 200, object{"data": result, "api_version": 1})
 }
@@ -238,4 +239,74 @@ func (s *Server) fetchProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	s.registerImages(&metadata)
 	writeJSON(w, 200, metadata)
+}
+
+func (s *Server) loginProvider(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.plugin(w, r)
+	if !ok {
+		return
+	}
+	source, ok := p.(provider.LoginSource)
+	if !ok {
+		fail(w, 400, "login_unsupported", "该插件不支持账号登录")
+		return
+	}
+	var request struct {
+		CaptchaKey string `json:"captcha_key"`
+		Captcha    string `json:"captcha"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+		fail(w, 400, "invalid_body", "请求格式错误或包含未知字段")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	config := s.providerConfig(p.Descriptor().ID)
+	result, err := source.Login(ctx, config, request.CaptchaKey, request.Captcha)
+	if err != nil {
+		providerError(w, err)
+		return
+	}
+	if result.Token != "" || result.DeviceID != "" || result.DeviceSecret != "" {
+		options := make(map[string]any, len(config.Options)+3)
+		for key, value := range config.Options {
+			options[key] = value
+		}
+		if result.Token != "" {
+			options["token"] = result.Token
+		}
+		if result.DeviceID != "" {
+			options["device_id"] = result.DeviceID
+		}
+		if result.DeviceSecret != "" {
+			options["device_secret"] = result.DeviceSecret
+		}
+		config.Options = options
+		id := p.Descriptor().ID
+		s.mu.Lock()
+		err := s.providers.SaveConfig(id, config)
+		if err == nil {
+			s.providerConfigs[id] = config
+		}
+		s.mu.Unlock()
+		if err != nil {
+			providerError(w, err)
+			return
+		}
+		if result.Token != "" {
+			writeJSON(w, 200, object{"success": true, "message": "登录成功，token 已保存到扩展配置"})
+			return
+		}
+	}
+	if result.CaptchaRequired {
+		if !strings.HasPrefix(result.CaptchaImage, "data:image/") {
+			fail(w, 502, "invalid_plugin", "插件返回的验证码图片无效")
+			return
+		}
+		writeJSON(w, 200, object{"success": true, "captcha_required": true, "captcha_key": result.CaptchaKey, "captcha_image": result.CaptchaImage, "message": result.Message})
+		return
+	}
+	fail(w, 502, "invalid_plugin", "插件没有返回登录结果")
 }

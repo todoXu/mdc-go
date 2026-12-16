@@ -40,6 +40,7 @@ javdb/
 | `engine` | 是 | 固定为 `javascript-v1`。 |
 | `base_url` | 是 | 默认站点地址，必须是 `http` 或 `https`，不能带账户、查询参数或片段。 |
 | `input_hint` | 否 | 在页面上显示的输入提示。 |
+| `login` | 否 | 为 `true` 时配置页显示「账号登录」面板；插件需要实现 `login` 方法。 |
 
 ## config.json 与站点地址
 
@@ -74,8 +75,30 @@ function base() { return (config.BaseURL || manifest.BaseURL).replace(/\/$/, "")
 | `test()` | 页面点击“测试”时 | 无 | 任意值。抛出异常表示失败。 |
 | `fetch(input)` | 按番号或链接刮削时 | 用户输入的番号或链接 | 元数据对象，见下文。 |
 | `image(address, referer)` | 下载封面、海报、剧照时 | 图片地址、来源页地址 | `{body_base64, content_type}` |
+| `login(captchaKey, captcha)` | 可选，配置页「账号登录」时 | 验证码 key、用户输入；首次均为空字符串 | 见“账号登录”一节。 |
 
 `fetch` 返回的对象必须包含 `number`、`title`、`source_url`，`provider` 可以省略或与 `id` 相同。
+
+### 账号登录（可选）
+
+在 `plugin.json` 设置 `"login": true` 后，配置页会显示「账号登录」面板。点击「获取验证码」时调用 `login("", "")`，此时可以返回：
+
+```js
+{
+  captcha_required: true,
+  captcha_key: "...",                 // 例如登录接口返回的验证码 key
+  captcha_image: "data:image/gif;base64,...", // 只能是 data:image/... URL
+  message: "请输入图中字母"
+}
+```
+
+页面会显示验证码图片和输入框；用户提交后再次调用 `login(captchaKey, captcha)`。插件登录成功时返回：
+
+```js
+{ token: "eyJ...", device_id: "可选", device_secret: "可选" }
+```
+
+程序会把这些值写入 `config.Options`（键名固定为 `token`、`device_id`、`device_secret`），之后插件可以直接从 `config.Options` 读取。也可以直接返回 `token` 而不返回验证码，适用于无需验证码的登录方式。
 
 ### 返回的元数据字段
 

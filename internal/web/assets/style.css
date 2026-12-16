@@ -3224,3 +3224,6 @@ main.page-zoom .logs-view { height: calc(60vh / var(--ui-zoom)); }
 .custom-rules-settings .custom-poster-mark { position: absolute; width: 64px; height: 26px; object-fit: contain; z-index: 1; }
 .custom-rules-settings .custom-poster-note { margin-top: 8px; font-size: 10px; color: #a3abba; line-height: 1.6; }
 .custom-rules-settings .custom-library.custom-disabled .custom-mark-grid { opacity: 0.45; }
+#provider-login .captcha-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#provider-login .captcha-image { height: 70px; border: 1px solid #e4eaf2; border-radius: 6px; background: #fff; }
+#provider-login .captcha-row .search { max-width: 260px; }

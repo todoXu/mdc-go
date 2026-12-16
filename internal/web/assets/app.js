@@ -720,10 +720,91 @@ async function providerEdit(name) {
         '<a class="button back-button" href="#/providers"><span class="back-arrow">←</span>返回数据源</a>',
       ) +
       `<div class="notice"><span>ⓘ</span><div>请先启用并保存数据源，再测试连接或查询。遇到官网验证时，请在浏览器中处理，Go 程序不会自动共享浏览器 Cookies。</div></div>` +
+      (descriptor?.login
+        ? `<section class="panel" id="provider-login"><div class="panel-head"><h2>账号登录</h2><button class="button small" id="start-login">获取验证码</button></div><div id="login-box" class="activity-note" role="status">在下方扩展配置填写 username/password 并保存，然后点击「获取验证码」。登录成功后 token 会自动保存。</div></section>`
+        : '') +
       `<section class="panel"><div class="panel-head"><h2>番号查询</h2><button class="button small" id="test-source">测试连接</button></div><form class="path-bar" id="fetch-form"><input class="search" name="number" aria-label="查询番号" placeholder="输入番号，例如 ABP-123" required maxlength="64"><button class="button primary" id="fetch-source">获取元数据</button></form><div id="source-result" class="activity-note" role="status">只读取元数据，不下载图片、不移动文件。</div></section>` +
       formHTML(displayName + ' 配置', '修改配置后先保存，再进行连接测试或查询。', value),
     bind() {
       bindForm(value, endpoint + '/config');
+      if (descriptor?.login) {
+        const box = $('#login-box');
+        const showChallenge = (challenge) => {
+          box.replaceChildren();
+          const message = document.createElement('p');
+          message.textContent = challenge?.message || '请输入图中字母（不区分大小写）';
+          box.append(message);
+          if (!challenge?.captcha_required) return;
+          const img = document.createElement('img');
+          img.src = challenge.captcha_image;
+          img.alt = '图形验证码';
+          img.className = 'captcha-image';
+          const input = document.createElement('input');
+          input.className = 'search';
+          input.placeholder = '输入图中字母';
+          input.maxLength = 8;
+          input.setAttribute('aria-label', '图形验证码');
+          const submit = document.createElement('button');
+          submit.type = 'button';
+          submit.className = 'button primary';
+          submit.textContent = '提交验证码并登录';
+          const row = document.createElement('div');
+          row.className = 'captcha-row';
+          row.append(img, input, submit);
+          box.append(row);
+          const sendCaptcha = async () => {
+            const code = input.value.trim();
+            if (!code) {
+              toast('请输入验证码');
+              input.focus();
+              return;
+            }
+            submit.disabled = true;
+            message.textContent = '正在登录…';
+            try {
+              const result = await api(endpoint + '/login', {
+                method: 'POST',
+                body: { captcha_key: challenge.captcha_key, captcha: code },
+                timeout: 30000,
+              });
+              if (result.captcha_required) {
+                showChallenge(result);
+                return;
+              }
+              box.replaceChildren();
+              const done = document.createElement('p');
+              done.textContent = result.message || '登录成功';
+              box.append(done);
+              toast(result.message || '登录成功');
+              setTimeout(() => route(), 600);
+            } catch (error) {
+              submit.disabled = false;
+              message.textContent = error.message;
+            }
+          };
+          submit.onclick = sendCaptcha;
+          input.onkeydown = (event) => {
+            if (event.key === 'Enter') sendCaptcha();
+          };
+          input.focus();
+        };
+        $('#start-login').onclick = async (event) => {
+          if (dirty) {
+            toast('请先保存配置（username / password）');
+            return;
+          }
+          event.target.disabled = true;
+          box.textContent = '正在获取图形验证码…';
+          try {
+            const result = await api(endpoint + '/login', { method: 'POST', body: {}, timeout: 30000 });
+            showChallenge(result);
+          } catch (error) {
+            box.textContent = error.message;
+          } finally {
+            event.target.disabled = false;
+          }
+        };
+      }
       $('#fetch-form input').maxLength = 256;
       if (descriptor?.input_hint) $('#fetch-form input').placeholder = descriptor.input_hint;
       const showError = (error) => {
@@ -768,6 +849,7 @@ async function providerEdit(name) {
             body: { number: new FormData(event.target).get('number') },
             timeout: 30000,
           });
+          const maleActors = (result.male_actors || []).join('、');
           const rows = [
             ['番号', result.number],
             ['标题', result.title],
@@ -781,7 +863,7 @@ async function providerEdit(name) {
             ['系列', result.series],
             // 男女演员分开列：male_actors 缺省时按空数组处理，其它插件不返回也不会出错。
             ['女演员', (result.actors || []).join('、')],
-            ['男演员', (result.male_actors || []).join('、')],
+            ...(maleActors ? [['男演员', maleActors]] : []),
             ['标签', (result.tags || []).join('、')],
             ['简介', result.outline],
             ['预告片', result.trailer],

@@ -98,6 +98,23 @@ func (p *scriptSource) ReadImage(ctx context.Context, c Config, address, referer
 
 // Trailer URLs come from source metadata. Reuse the same proxy, origin-scoped
 // cookies, referer, redirect rules and cancellation as the plugin HTTP bridge.
+// Login 调用插件的 login(captchaKey, captcha) 方法。
+func (p *scriptSource) Login(ctx context.Context, c Config, captchaKey, captcha string) (LoginResult, error) {
+	value, err := p.run(ctx, c, "login", captchaKey, captcha)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	data, err := jsonValue(value)
+	if err != nil {
+		return LoginResult{}, issue("plugin_error", "插件返回的登录结果格式无效")
+	}
+	var out LoginResult
+	if err := decodeValue(data, &out); err != nil {
+		return LoginResult{}, issue("plugin_error", "插件返回的登录结果格式无效")
+	}
+	return out, nil
+}
+
 func (p *scriptSource) ReadTrailer(ctx context.Context, c Config, address, referer string) (Image, error) {
 	result, err := p.request(ctx, c, address, map[string]any{"binary": true, "media": "trailer", "referer": referer})
 	if err != nil {

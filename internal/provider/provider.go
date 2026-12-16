@@ -29,7 +29,26 @@ type Manifest struct {
 	Engine     string `json:"engine"`
 	BaseURL    string `json:"base_url"`
 	InputHint  string `json:"input_hint,omitempty"`
-	Builtin    bool   `json:"-"`
+	// Login 表示插件实现了 login 方法，可以在配置页做账号登录。
+	Login   bool `json:"login,omitempty"`
+	Builtin bool `json:"-"`
+}
+
+// LoginResult 是插件账号登录的中间结果：要么继续要验证码，要么已经拿到 token。
+type LoginResult struct {
+	CaptchaRequired bool   `json:"captcha_required,omitempty"`
+	CaptchaKey      string `json:"captcha_key,omitempty"`
+	CaptchaImage    string `json:"captcha_image,omitempty"`
+	Message         string `json:"message,omitempty"`
+	Token           string `json:"token,omitempty"`
+	DeviceID        string `json:"device_id,omitempty"`
+	DeviceSecret    string `json:"device_secret,omitempty"`
+}
+
+// LoginSource 由支持账号登录的插件实现。captchaKey/captcha 为空时返回验证码，
+// 否则提交登录；成功时返回 Token 与设备凭据，由调用方保存。
+type LoginSource interface {
+	Login(context.Context, Config, string, string) (LoginResult, error)
 }
 type Config struct {
 	Enabled         bool   `json:"enabled"`
