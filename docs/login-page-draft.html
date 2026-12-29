@@ -1,0 +1,1094 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>登录 · MDC Go</title>
+    <style>
+      :root {
+        --bg: #f4f7fc;
+        --text: #202735;
+        --muted: #87909f;
+        --line: #e7edf6;
+        --blue: #4169e1;
+        --blue-deep: #3457cc;
+        --blue-soft: #edf2ff;
+        --panel: #ffffff;
+        --danger: #b05c45;
+        font-family:
+          'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+        color: var(--text);
+        background: var(--bg);
+        font-synthesis: none;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        min-height: 100vh;
+        margin: 0;
+        overflow-x: hidden;
+        background:
+          radial-gradient(circle at 12% 8%, #e7efff 0, rgba(231, 239, 255, 0) 34%),
+          radial-gradient(circle at 92% 92%, #f0eafa 0, rgba(240, 234, 250, 0) 32%),
+          linear-gradient(180deg, #f8faff 0%, #f3f6fb 100%);
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid rgba(65, 105, 225, 0.28);
+        outline-offset: 2px;
+      }
+      .page {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        max-width: 1180px;
+        min-height: 100vh;
+        margin: 0 auto;
+        padding: 26px clamp(20px, 4vw, 48px) 20px;
+      }
+      .topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: #22304a;
+        text-decoration: none;
+      }
+      .brand-mark {
+        display: block;
+        width: 39px;
+        height: 39px;
+        padding-right: 5px;
+        border-radius: 12px;
+        background: var(--blue);
+        box-shadow: 0 6px 14px rgba(65, 105, 225, 0.22);
+        color: #ffffff;
+        font-size: 30px;
+        font-weight: 650;
+        line-height: 31px;
+        letter-spacing: -4px;
+        text-align: center;
+      }
+      .brand-mark span {
+        color: #b8ccff;
+      }
+      .brand-text {
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.3px;
+      }
+      .brand-text b {
+        color: var(--blue);
+        font-weight: 500;
+      }
+      .topline-note {
+        padding: 6px 12px;
+        border: 1px solid #e4ebf5;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.6);
+        color: #8f9caf;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .auth-layout {
+        display: grid;
+        flex: 1;
+        grid-template-columns: minmax(0, 1.05fr) minmax(380px, 448px);
+        align-items: center;
+        gap: clamp(36px, 6vw, 88px);
+        padding: 28px 0 40px;
+      }
+      .brand-pane {
+        min-width: 0;
+        max-width: 560px;
+      }
+      .eyebrow {
+        margin-bottom: 18px;
+        color: #8090a6;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+      }
+      .brand-pane h1 {
+        margin: 0 0 18px;
+        color: #1d2637;
+        font-size: clamp(34px, 4vw, 48px);
+        font-weight: 650;
+        line-height: 1.24;
+        letter-spacing: -0.5px;
+      }
+      .brand-subtitle {
+        max-width: 480px;
+        margin: 0 0 30px;
+        color: #6c7a8f;
+        font-size: 14px;
+        line-height: 1.9;
+      }
+      .feature-list {
+        display: grid;
+        gap: 14px;
+        margin: 0 0 34px;
+        padding: 0;
+        list-style: none;
+      }
+      .feature-list li {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .feature-dot {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+        border-radius: 50%;
+        background: #e7f5ef;
+        color: #3f9579;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .feature-list b {
+        display: block;
+        margin-bottom: 2px;
+        color: #344156;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .feature-list small {
+        display: block;
+        color: #8c98a9;
+        font-size: 11.5px;
+        line-height: 1.6;
+      }
+      .workflow-card {
+        width: min(100%, 420px);
+        padding: 16px 18px 14px;
+        border: 1px solid rgba(222, 231, 243, 0.9);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.72);
+        box-shadow: 0 12px 40px rgba(44, 67, 107, 0.07);
+        backdrop-filter: blur(10px);
+      }
+      .workflow-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: #8b98aa;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+      }
+      .workflow-live {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #4b8e78;
+        letter-spacing: 0;
+      }
+      .workflow-live i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #55a68b;
+        box-shadow: 0 0 0 3px rgba(85, 166, 139, 0.12);
+      }
+      .workflow-row {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 9px 0;
+      }
+      .workflow-row + .workflow-row {
+        border-top: 1px solid rgba(231, 237, 246, 0.8);
+      }
+      .workflow-icon {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        font-size: 14px;
+      }
+      .workflow-icon.blue {
+        background: #edf3ff;
+        color: #4a73d8;
+      }
+      .workflow-icon.violet {
+        background: #f1edf9;
+        color: #8168b6;
+      }
+      .workflow-icon.green {
+        background: #eaf6f1;
+        color: #47967f;
+      }
+      .workflow-row b {
+        display: block;
+        color: #425068;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .workflow-row small {
+        display: block;
+        margin-top: 2px;
+        color: #94a0b1;
+        font-size: 10.5px;
+      }
+      .auth-panel {
+        justify-self: end;
+        width: 100%;
+        max-width: 448px;
+      }
+      .auth-card {
+        padding: 30px 32px 26px;
+        border: 1px solid #e8eef7;
+        border-radius: 20px;
+        background: #ffffff;
+        box-shadow:
+          0 24px 70px rgba(35, 57, 102, 0.11),
+          0 4px 14px rgba(35, 57, 102, 0.04);
+      }
+      .card-topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 22px;
+      }
+      .state-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 24px;
+        padding: 0 10px;
+        border-radius: 999px;
+        background: var(--blue-soft);
+        color: #4169c9;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .state-pill.setup {
+        background: #fff5e5;
+        color: #a57028;
+      }
+      .state-note {
+        color: #9aa6b6;
+        font-size: 11px;
+      }
+      .auth-heading {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .auth-icon {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: var(--blue-soft);
+        color: #4169d8;
+      }
+      .auth-heading h2 {
+        margin: 0 0 5px;
+        color: #1e2839;
+        font-size: 22px;
+        font-weight: 650;
+        letter-spacing: -0.2px;
+      }
+      .auth-heading p {
+        margin: 0;
+        color: #8390a3;
+        font-size: 12.5px;
+        line-height: 1.7;
+      }
+      .compat-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin-bottom: 18px;
+        padding: 12px 13px;
+        border: 1px solid #e3ebfb;
+        border-radius: 10px;
+        background: #f5f8ff;
+      }
+      .compat-symbol {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 7px;
+        background: #e5eeff;
+        color: #4d74d8;
+        font-size: 13px;
+      }
+      .compat-note b {
+        display: block;
+        margin-bottom: 3px;
+        color: #41577f;
+        font-size: 11.5px;
+        font-weight: 600;
+      }
+      .compat-note div span {
+        display: block;
+        color: #7386a4;
+        font-size: 11px;
+        line-height: 1.65;
+      }
+      .form-field {
+        margin-bottom: 16px;
+      }
+      .form-field label {
+        display: block;
+        margin-bottom: 7px;
+        color: #4c5b72;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .form-field input[type='text'],
+      .form-field input[type='password'] {
+        width: 100%;
+        height: 46px;
+        padding: 0 14px;
+        border: 1px solid #dfe6f0;
+        border-radius: 10px;
+        outline: none;
+        background: #fbfcff;
+        color: #263247;
+        font-size: 13.5px;
+        transition:
+          border-color 0.16s ease,
+          background-color 0.16s ease,
+          box-shadow 0.16s ease;
+      }
+      .form-field input::placeholder {
+        color: #adb7c5;
+      }
+      .form-field input:focus {
+        border-color: #7d9cff;
+        background: #ffffff;
+        box-shadow: 0 0 0 4px rgba(65, 105, 225, 0.1);
+      }
+      .form-field.has-error input[type='text'],
+      .form-field.has-error input[type='password'] {
+        border-color: #e4a399;
+        background: #fffafa;
+      }
+      .input-wrap {
+        position: relative;
+      }
+      .input-wrap input {
+        padding-right: 58px !important;
+      }
+      .reveal {
+        position: absolute;
+        top: 50%;
+        right: 6px;
+        transform: translateY(-50%);
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #6b82b2;
+        font-size: 11.5px;
+      }
+      .reveal:hover {
+        background: #eef3fb;
+      }
+      .field-error {
+        margin: 6px 0 0;
+        color: #c25745;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+      .field-error:empty {
+        display: none;
+      }
+      .strength {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 8px;
+      }
+      .strength-bars {
+        display: flex;
+        flex: 1;
+        gap: 4px;
+      }
+      .strength-bars i {
+        display: block;
+        flex: 1;
+        height: 4px;
+        border-radius: 999px;
+        background: #e9edf4;
+        transition: background-color 0.16s ease;
+      }
+      .strength-text {
+        min-width: 72px;
+        color: #98a3b3;
+        font-size: 10.5px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .strength[data-score='1'] .strength-bars i:nth-child(-n + 1) {
+        background: #e08a6e;
+      }
+      .strength[data-score='1'] .strength-text {
+        color: #c4745a;
+      }
+      .strength[data-score='2'] .strength-bars i:nth-child(-n + 2) {
+        background: #e3ac57;
+      }
+      .strength[data-score='2'] .strength-text {
+        color: #a6782e;
+      }
+      .strength[data-score='3'] .strength-bars i:nth-child(-n + 3) {
+        background: #7fa7df;
+      }
+      .strength[data-score='3'] .strength-text {
+        color: #5a80b5;
+      }
+      .strength[data-score='4'] .strength-bars i:nth-child(-n + 4) {
+        background: #57a488;
+      }
+      .strength[data-score='4'] .strength-text {
+        color: #3f8a71;
+      }
+      .remember-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 2px 0 18px;
+        color: #6d7b90;
+        font-size: 12px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .remember-row input {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: var(--blue);
+      }
+      .form-alert {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: -2px 0 16px;
+        padding: 10px 12px;
+        border: 1px solid #f4dcd5;
+        border-radius: 9px;
+        background: #fef7f4;
+        color: var(--danger);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .alert-icon {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #f5d8cf;
+        color: #a54d36;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .submit-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        height: 46px;
+        border: 0;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #4f76e9, #365bd4);
+        box-shadow: 0 10px 22px rgba(65, 105, 225, 0.22);
+        color: #ffffff;
+        font-size: 13.5px;
+        font-weight: 600;
+        transition:
+          transform 0.16s ease,
+          box-shadow 0.16s ease,
+          filter 0.16s ease;
+      }
+      .submit-button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 14px 26px rgba(65, 105, 225, 0.27);
+        filter: brightness(1.02);
+      }
+      .submit-button:active {
+        transform: translateY(0);
+        filter: brightness(0.97);
+      }
+      .auth-footnote {
+        margin: 14px 0 0;
+        color: #a0abba;
+        font-size: 11px;
+        line-height: 1.65;
+        text-align: center;
+      }
+      .page-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 10px 0 2px;
+        color: #9aa6b7;
+        font-size: 11px;
+      }
+      .page-footer .dot {
+        margin: 0 4px;
+      }
+      .version {
+        color: #aab4c2;
+        letter-spacing: 0.03em;
+      }
+      .draft-toolbar {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        z-index: 80;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px 6px 14px;
+        border: 1px solid rgba(220, 229, 241, 0.95);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: 0 10px 30px rgba(34, 56, 99, 0.12);
+        transform: translateX(-50%);
+        backdrop-filter: blur(10px);
+      }
+      .draft-label {
+        color: #8f9caf;
+        font-size: 11px;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .draft-switch {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 10px;
+        background: #f1f4f9;
+      }
+      .draft-switch button {
+        padding: 6px 11px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: #738196;
+        font-size: 11.5px;
+        white-space: nowrap;
+        transition:
+          background-color 0.15s ease,
+          color 0.15s ease,
+          box-shadow 0.15s ease;
+      }
+      .draft-switch button:hover {
+        color: #3e5c9b;
+      }
+      .draft-switch button.active {
+        background: #ffffff;
+        box-shadow: 0 1px 4px rgba(40, 67, 116, 0.12);
+        color: #365fc6;
+        font-weight: 600;
+      }
+      .demo-toast {
+        position: fixed;
+        bottom: 78px;
+        left: 50%;
+        z-index: 95;
+        max-width: min(540px, calc(100vw - 32px));
+        padding: 11px 16px;
+        border-radius: 10px;
+        background: #24344b;
+        box-shadow: 0 12px 30px rgba(20, 38, 68, 0.22);
+        color: #ffffff;
+        font-size: 12px;
+        line-height: 1.6;
+        text-align: center;
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(-50%, 8px);
+        transition:
+          opacity 0.18s ease,
+          transform 0.18s ease;
+      }
+      .demo-toast.is-visible {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      @media (max-width: 960px) {
+        .page {
+          padding: 18px 20px 24px;
+        }
+        .auth-layout {
+          grid-template-columns: 1fr;
+          gap: 28px;
+          width: 100%;
+          max-width: 520px;
+          margin: 0 auto;
+          padding: 14px 0 34px;
+        }
+        .brand-pane {
+          max-width: none;
+        }
+        .brand-pane h1 {
+          margin-bottom: 12px;
+          font-size: 30px;
+        }
+        .brand-subtitle {
+          margin-bottom: 0;
+          font-size: 13px;
+        }
+        .feature-list,
+        .workflow-card,
+        .topline-note {
+          display: none;
+        }
+        .auth-panel {
+          justify-self: stretch;
+          max-width: none;
+        }
+        .auth-card {
+          padding: 24px 22px 22px;
+          border-radius: 18px;
+        }
+        .draft-toolbar {
+          bottom: 12px;
+          max-width: calc(100vw - 24px);
+          gap: 4px;
+          padding: 5px 6px;
+        }
+        .draft-label {
+          display: none;
+        }
+        .draft-switch button {
+          padding: 6px 10px;
+          font-size: 11px;
+        }
+        .demo-toast {
+          bottom: 70px;
+        }
+      }
+      @media (max-width: 520px) {
+        .page {
+          padding-right: 16px;
+          padding-left: 16px;
+        }
+        .brand-pane h1 {
+          font-size: 26px;
+        }
+        .auth-heading h2 {
+          font-size: 20px;
+        }
+        .auth-card {
+          padding: 22px 18px 20px;
+        }
+        .page-footer {
+          font-size: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topline">
+        <a class="brand" href="#" aria-label="MDC Go">
+          <span class="brand-mark">m<span>·</span></span>
+          <span class="brand-text">MDC <b>Go</b></span>
+        </a>
+      </header>
+
+      <main class="auth-layout">
+        <section class="brand-pane">
+          <div class="eyebrow">MEDIA WORKSPACE</div>
+          <h1 id="brand-headline">开始之前，先创建管理员账户</h1>
+          <p class="brand-subtitle" id="brand-subtitle">
+            这是本机唯一的管理员账户。创建完成后会直接进入工作台，原有的配置、插件和刮削数据都会保留
+          </p>
+          <ul class="feature-list">
+            <li>
+              <span class="feature-dot">✓</span>
+              <div><b>本地运行</b><small>配置、数据库和媒体文件都留在这台电脑</small></div>
+            </li>
+          </ul>
+          <div class="workflow-card" aria-hidden="true">
+            <div class="workflow-head">
+              <span>工作台</span>
+              <span class="workflow-live"><i></i>本地运行</span>
+            </div>
+            <div class="workflow-row">
+              <span class="workflow-icon blue">◎</span>
+              <div><b>监控目录</b><small>发现新视频文件</small></div>
+            </div>
+            <div class="workflow-row">
+              <span class="workflow-icon violet">✦</span>
+              <div><b>刮削整理</b><small>元数据、NFO 与海报</small></div>
+            </div>
+            <div class="workflow-row">
+              <span class="workflow-icon green">↻</span>
+              <div><b>Emby 刷新</b><small>媒体库自动更新</small></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="auth-panel" aria-label="账户认证">
+          <div class="auth-card" data-state-card="setup">
+            <div class="card-topline">
+              <span class="state-pill setup">首次使用</span>
+              <span class="state-note">尚未创建账户</span>
+            </div>
+            <div class="auth-heading">
+              <span class="auth-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M15 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-2A4.5 4.5 0 0 0 4 18.5V20" />
+                  <circle cx="9.5" cy="7" r="3.5" />
+                  <path d="M18 7v6M15 10h6" />
+                </svg>
+              </span>
+              <div>
+                <h2>创建管理员账户</h2>
+                <p>当前还没有账户，设置用户名和密码后即可进入工作台</p>
+              </div>
+            </div>
+            <div class="compat-note">
+              <span class="compat-symbol" aria-hidden="true">↺</span>
+              <div>
+                <b>从旧版本升级？</b>
+                <span>原来没有登录保护的配置、插件和刮削数据都会保留，首次打开只需要创建账户</span>
+              </div>
+            </div>
+            <form id="setup-form" novalidate>
+              <div class="form-field" data-field="setup-username">
+                <label for="setup-username">用户名</label>
+                <input id="setup-username" name="username" type="text" autocomplete="username" maxlength="32" placeholder="例如 admin" aria-describedby="setup-username-error" autofocus />
+                <p class="field-error" id="setup-username-error" aria-live="polite"></p>
+              </div>
+              <div class="form-field" data-field="setup-password">
+                <label for="setup-password">密码</label>
+                <div class="input-wrap">
+                  <input id="setup-password" name="password" type="password" autocomplete="new-password" placeholder="至少 8 个字符" aria-describedby="setup-password-error" />
+                  <button class="reveal" type="button" data-reveal="setup-password" aria-label="显示密码">显示</button>
+                </div>
+                <div class="strength" id="setup-strength" data-score="0">
+                  <div class="strength-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                  <span class="strength-text" id="setup-strength-text">至少 8 个字符</span>
+                </div>
+                <p class="field-error" id="setup-password-error" aria-live="polite"></p>
+              </div>
+              <div class="form-field" data-field="setup-confirm">
+                <label for="setup-confirm">确认密码</label>
+                <div class="input-wrap">
+                  <input id="setup-confirm" name="confirm" type="password" autocomplete="new-password" placeholder="再次输入密码" aria-describedby="setup-confirm-error" />
+                  <button class="reveal" type="button" data-reveal="setup-confirm" aria-label="显示确认密码">显示</button>
+                </div>
+                <p class="field-error" id="setup-confirm-error" aria-live="polite"></p>
+              </div>
+              <button class="submit-button" type="submit">创建账户并进入 <span aria-hidden="true">→</span></button>
+            </form>
+            <p class="auth-footnote">密码会以加密哈希保存在本机，不会保存明文</p>
+          </div>
+
+          <div class="auth-card" data-state-card="login" hidden>
+            <div class="card-topline">
+              <span class="state-pill">管理员登录</span>
+              <span class="state-note">已开启登录保护</span>
+            </div>
+            <div class="auth-heading">
+              <span class="auth-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="10" width="16" height="10" rx="2.5" />
+                  <path d="M8 10V7.5a4 4 0 0 1 8 0V10" />
+                  <path d="M12 14v2.5" />
+                </svg>
+              </span>
+              <div>
+                <h2>登录工作台</h2>
+                <p>使用管理员账户登录，继续管理你的媒体库</p>
+              </div>
+            </div>
+            <div class="form-alert" data-alert hidden role="alert">
+              <span class="alert-icon" aria-hidden="true">!</span>
+              <span>用户名或密码不正确，请重试</span>
+            </div>
+            <form id="login-form" novalidate>
+              <div class="form-field" data-field="login-username">
+                <label for="login-username">用户名</label>
+                <input id="login-username" name="username" type="text" autocomplete="username" placeholder="管理员用户名" aria-describedby="login-username-error" />
+                <p class="field-error" id="login-username-error" aria-live="polite"></p>
+              </div>
+              <div class="form-field" data-field="login-password">
+                <label for="login-password">密码</label>
+                <div class="input-wrap">
+                  <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="输入密码" aria-describedby="login-password-error" />
+                  <button class="reveal" type="button" data-reveal="login-password" aria-label="显示密码">显示</button>
+                </div>
+                <p class="field-error" id="login-password-error" aria-live="polite"></p>
+              </div>
+              <label class="remember-row">
+                <input id="login-remember" type="checkbox" checked />
+                <span>在此设备上保持登录</span>
+              </label>
+              <button class="submit-button" type="submit">登录 <span aria-hidden="true">→</span></button>
+            </form>
+            <p class="auth-footnote">仅支持一个管理员账户，登录状态仅保存在当前浏览器中</p>
+          </div>
+        </section>
+      </main>
+
+      <footer class="page-footer">
+        <span>MDC Go <span class="dot">·</span> 让媒体库井然有序</span>
+        <span class="version">v0.17.3</span>
+      </footer>
+    </div>
+
+    <div class="draft-toolbar" role="group" aria-label="草稿状态预览">
+      <span class="draft-label">页面草稿</span>
+      <div class="draft-switch">
+        <button type="button" data-preview-state="setup" class="active">首次使用</button>
+        <button type="button" data-preview-state="login">登录</button>
+        <button type="button" data-preview-state="error">登录失败</button>
+      </div>
+    </div>
+    <div class="demo-toast" id="demo-toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var brandCopy = {
+          setup: {
+            headline: '开始之前，先创建管理员账户',
+            subtitle:
+              '这是本机唯一的管理员账户。创建完成后会直接进入工作台，原有的配置、插件和刮削数据都会保留',
+          },
+          login: {
+            headline: '欢迎回来，继续整理你的媒体库',
+            subtitle: '媒体刮削、整理与 Emby 刷新，都在一个本地工作台里完成',
+          },
+          error: {
+            headline: '欢迎回来，继续整理你的媒体库',
+            subtitle: '媒体刮削、整理与 Emby 刷新，都在一个本地工作台里完成',
+          },
+        };
+
+        var currentState = 'setup';
+        var toastTimer = 0;
+
+        function showToast(message) {
+          var toast = document.getElementById('demo-toast');
+          toast.textContent = message;
+          toast.classList.add('is-visible');
+          window.clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(function () {
+            toast.classList.remove('is-visible');
+          }, 3600);
+        }
+
+        function clearFieldError(input) {
+          var field = input.closest('.form-field');
+          if (!field) return;
+          field.classList.remove('has-error');
+          var error = field.querySelector('.field-error');
+          if (error) error.textContent = '';
+          input.removeAttribute('aria-invalid');
+        }
+
+        function setFieldError(inputId, message) {
+          var input = document.getElementById(inputId);
+          if (!input) return null;
+          var field = input.closest('.form-field');
+          if (!field) return input;
+          field.classList.add('has-error');
+          var error = field.querySelector('.field-error');
+          if (error) error.textContent = message;
+          input.setAttribute('aria-invalid', 'true');
+          return input;
+        }
+
+        function clearFormErrors(form) {
+          form.querySelectorAll('.form-field').forEach(function (field) {
+            field.classList.remove('has-error');
+            var error = field.querySelector('.field-error');
+            if (error) error.textContent = '';
+            var input = field.querySelector('input');
+            if (input) input.removeAttribute('aria-invalid');
+          });
+        }
+
+        function showState(state) {
+          var loginState = state === 'error';
+          var cardKey = loginState ? 'login' : state;
+          currentState = state;
+          document.querySelectorAll('[data-state-card]').forEach(function (card) {
+            card.hidden = card.getAttribute('data-state-card') !== cardKey;
+          });
+          var loginCard = document.querySelector('[data-state-card="login"]');
+          var alert = loginCard.querySelector('[data-alert]');
+          alert.hidden = !loginState;
+          document.querySelectorAll('[data-setup-only]').forEach(function (item) {
+            item.hidden = state !== 'setup';
+          });
+          document.querySelectorAll('.auth-card form').forEach(clearFormErrors);
+          document.querySelectorAll('[data-preview-state]').forEach(function (button) {
+            button.classList.toggle('active', button.getAttribute('data-preview-state') === state);
+          });
+          var copy = brandCopy[state] || brandCopy.login;
+          document.getElementById('brand-headline').textContent = copy.headline;
+          document.getElementById('brand-subtitle').textContent = copy.subtitle;
+          document.title = state === 'setup' ? '创建账户 · MDC Go' : '登录 · MDC Go';
+          var activeCard = document.querySelector('[data-state-card="' + cardKey + '"]');
+          var firstInput = activeCard ? activeCard.querySelector('.form-field input') : null;
+          if (firstInput) firstInput.focus({ preventScroll: true });
+        }
+
+        document.querySelectorAll('[data-preview-state]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            showState(button.getAttribute('data-preview-state'));
+          });
+        });
+
+        document.querySelectorAll('[data-reveal]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            var input = document.getElementById(button.getAttribute('data-reveal'));
+            if (!input) return;
+            var revealing = input.type === 'password';
+            input.type = revealing ? 'text' : 'password';
+            button.textContent = revealing ? '隐藏' : '显示';
+            button.setAttribute('aria-label', revealing ? '隐藏密码' : '显示密码');
+          });
+        });
+
+        document.querySelectorAll('.form-field input').forEach(function (input) {
+          input.addEventListener('input', function () {
+            clearFieldError(input);
+          });
+        });
+
+        function characterKinds(value) {
+          var kinds = { letter: false, digit: false, symbol: false };
+          for (var i = 0; i < value.length; i += 1) {
+            var code = value.charCodeAt(i);
+            if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) kinds.letter = true;
+            else if (code >= 48 && code <= 57) kinds.digit = true;
+            else kinds.symbol = true;
+          }
+          return kinds;
+        }
+
+        function updateStrength() {
+          var input = document.getElementById('setup-password');
+          var wrap = document.getElementById('setup-strength');
+          var text = document.getElementById('setup-strength-text');
+          var value = input.value;
+          if (!value) {
+            wrap.setAttribute('data-score', '0');
+            text.textContent = '至少 8 个字符';
+            return;
+          }
+          var kinds = characterKinds(value);
+          var variety = (kinds.letter ? 1 : 0) + (kinds.digit ? 1 : 0) + (kinds.symbol ? 1 : 0);
+          if (value.length < 8) {
+            wrap.setAttribute('data-score', '1');
+            text.textContent = '太短，至少 8 个字符';
+            return;
+          }
+          var score = 1;
+          if (value.length >= 12) score += 1;
+          if (kinds.letter && kinds.digit) score += 1;
+          if (variety === 3) score += 1;
+          if (score > 4) score = 4;
+          wrap.setAttribute('data-score', String(score));
+          text.textContent = score === 1 ? '较弱' : score === 2 ? '一般' : score === 3 ? '不错' : '很强';
+        }
+
+        document.getElementById('setup-password').addEventListener('input', updateStrength);
+
+        document.getElementById('setup-form').addEventListener('submit', function (event) {
+          event.preventDefault();
+          var form = event.currentTarget;
+          clearFormErrors(form);
+          var username = document.getElementById('setup-username');
+          var password = document.getElementById('setup-password');
+          var confirm = document.getElementById('setup-confirm');
+          var firstInvalid = null;
+          var name = username.value.trim();
+          if (!name) {
+            setFieldError('setup-username', '请输入用户名');
+            firstInvalid = firstInvalid || username;
+          }
+          if (password.value.length < 8) {
+            setFieldError('setup-password', '密码至少需要 8 个字符');
+            firstInvalid = firstInvalid || password;
+          }
+          if (!confirm.value) {
+            setFieldError('setup-confirm', '请再次输入密码');
+            firstInvalid = firstInvalid || confirm;
+          } else if (confirm.value !== password.value) {
+            setFieldError('setup-confirm', '两次输入的密码不一致');
+            firstInvalid = firstInvalid || confirm;
+          }
+          if (firstInvalid) {
+            firstInvalid.focus();
+            return;
+          }
+          showToast('校验通过：真实页面会创建账户并直接进入工作台（设计稿）');
+        });
+
+        document.getElementById('login-form').addEventListener('submit', function (event) {
+          event.preventDefault();
+          var form = event.currentTarget;
+          clearFormErrors(form);
+          var username = document.getElementById('login-username');
+          var password = document.getElementById('login-password');
+          var firstInvalid = null;
+          if (!username.value.trim()) {
+            setFieldError('login-username', '请输入用户名');
+            firstInvalid = firstInvalid || username;
+          }
+          if (!password.value) {
+            setFieldError('login-password', '请输入密码');
+            firstInvalid = firstInvalid || password;
+          }
+          if (firstInvalid) {
+            firstInvalid.focus();
+            return;
+          }
+          showToast('校验通过：真实页面会提交登录；可以用底部「登录失败」预览错误样式（设计稿）');
+        });
+
+        updateStrength();
+        showState('setup');
+      })();
+    </script>
+  </body>
+</html>

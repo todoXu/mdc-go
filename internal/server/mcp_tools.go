@@ -840,7 +840,7 @@ func (s *Server) mcpInternal(ctx context.Context, method, path string, body []by
 		reader = bytes.NewReader(body)
 	}
 	req := httptest.NewRequest(method, path, reader)
-	req = req.WithContext(ctx)
+	req = req.WithContext(withInternalAdminAuth(ctx))
 	if contentType != "" && body != nil {
 		req.Header.Set("Content-Type", contentType)
 	}

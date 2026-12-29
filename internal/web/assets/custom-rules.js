@@ -1,5 +1,5 @@
 // 设置 → 自定义规则：文件名命中关键词时，加后缀、写 NFO 标签、加水印。
-import { api, escapeHTML as h } from './api.js';
+import { api, escapeHTML as h, redirectToLogin } from './api.js';
 
 const nav = `<nav class="settings-nav"><a href="#/settings/common">整理</a><a href="#/settings/watch-dir">监控</a><a href="#/settings/download">下载</a><a href="#/settings/naming">命名</a><a href="#/settings/watermark">系统水印</a><a class="active" href="#/settings/custom">自定义规则</a><a href="#/settings/metadata">元数据</a><a href="#/settings/nfo">NFO</a><a href="#/settings/emby">头像</a><a href="#/settings/system">系统</a><a href="#/settings/mcp">MCP</a><a href="#/settings/user">用户</a></nav>`;
 const corners = [[5, '自动'], [0, '左上角'], [1, '右上角'], [2, '右下角'], [3, '左下角']];
@@ -210,6 +210,10 @@ export async function customRulesSettings({ heading, toast, markDirty, clearDirt
           if (file.size > markLimit) { failed.push(`${file.name}：超过 2 MB`); continue; }
           try {
             const response = await fetch(`/api/custom-watermarks/${encodeURIComponent(file.name)}`, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: file, signal: AbortSignal.timeout(30000) });
+            if (response.status === 401) {
+              redirectToLogin();
+              throw Error('登录状态已失效，请重新登录');
+            }
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw Error(result.message || `HTTP ${response.status}`);
             uploaded++;

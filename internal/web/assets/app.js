@@ -1,4 +1,4 @@
-import { api, escapeHTML as h } from './api.js';
+import { api, escapeHTML as h, redirectToLogin } from './api.js';
 import { recordsTableHTML, mountRecordsTable, filterFromURL, syncStatusURL } from './records.js';
 import { scrapeRecordPage } from './record-detail.js';
 import { mountPriorityEditor } from './priority.js';
@@ -674,6 +674,10 @@ async function providers() {
             headers: { 'Content-Type': 'application/zip' },
             body: file,
           });
+          if (response.status === 401) {
+            redirectToLogin();
+            throw Error('登录状态已失效，请重新登录');
+          }
           const result = await response.json();
           if (!response.ok) throw Error(result.message || '插件安装失败');
           await route();

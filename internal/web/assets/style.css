@@ -1287,6 +1287,9 @@ main:has(.settings-layout) .subtitle {
   background: #f4f6f9;
   color: #a6afbd;
 }
+.user-logout-button {
+  justify-self: start;
+}
 .form-title {
   padding: 21px 25px;
   border-bottom: 1px solid var(--line);

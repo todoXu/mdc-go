@@ -13,6 +13,7 @@ import (
 func folderRequest(s *Server, address, remote string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest("GET", address, nil)
 	request.RemoteAddr = remote
+	attachTestAuth(s, request)
 	response := httptest.NewRecorder()
 	s.ServeHTTP(response, request)
 	return response
@@ -58,6 +59,7 @@ func TestFolderBrowserLocalAndDirectoriesOnly(t *testing.T) {
 		request := httptest.NewRequest("GET", address, nil)
 		request.RemoteAddr = "127.0.0.1:12345"
 		request.Header.Set(header, value)
+		attachTestAuth(s, request)
 		response := httptest.NewRecorder()
 		s.ServeHTTP(response, request)
 		if response.Code != 403 {

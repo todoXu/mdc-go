@@ -21,6 +21,7 @@ coverage.*
 #   mapping_actor.xml ← internal/server/assets/mapping_actor_default.xml
 #   providers.json    ← internal/server/assets/providers_default.json
 #   priorities.json   ← internal/server/assets/priorities_default.json
+# auth.json 保存唯一管理员账户的密码哈希与会话密钥，由用户第一次打开页面时生成。
 # 其余是刮削数据库、日志、头像缓存和下载的自定义映射表。config.json 含 GitHub Token、Emby API Key 等密钥。
 /data/
 # 插件目录：启动时从 internal/provider/defaults 复制内置插件，用户安装的第三方插件也放在这里

@@ -86,6 +86,7 @@ type Server struct {
 	scrapeSlots     scrapeLimiter
 	jobEvents       jobEventHub
 	mcp             mcpRuntime
+	auth            *authManager
 }
 
 func New(dataDir string) (*Server, error) {
@@ -93,7 +94,7 @@ func New(dataDir string) (*Server, error) {
 }
 
 func NewWithPlugins(dataDir, pluginsDir string) (*Server, error) {
-	s := &Server{mux: http.NewServeMux(), statePath: filepath.Join(dataDir, "config.json"), watchWake: make(chan struct{}, 1), jobWake: make(chan struct{}, 1), newActorWake: make(chan struct{}, 1)}
+	s := &Server{mux: http.NewServeMux(), statePath: filepath.Join(dataDir, "config.json"), watchWake: make(chan struct{}, 1), jobWake: make(chan struct{}, 1), newActorWake: make(chan struct{}, 1), auth: newAuthManager(dataDir)}
 	if err := seedDataFiles(dataDir); err != nil {
 		return nil, err
 	}
@@ -164,6 +165,11 @@ func NewWithPlugins(dataDir, pluginsDir string) (*Server, error) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-MDC-Implementation", "go-native")
 	w.Header().Set("Cache-Control", "no-store")
+	if strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/api/auth/") && !hasInternalAdminAuth(r.Context()) {
+		if !s.authorizeAPI(w, r) {
+			return
+		}
+	}
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -178,6 +184,11 @@ func fail(w http.ResponseWriter, status int, code, message string) {
 }
 
 func (s *Server) routes() {
+	s.mux.HandleFunc("GET /api/auth/status", s.authStatus)
+	s.mux.HandleFunc("POST /api/auth/setup", s.authSetup)
+	s.mux.HandleFunc("POST /api/auth/login", s.authLogin)
+	s.mux.HandleFunc("POST /api/auth/logout", s.authLogout)
+	s.mux.HandleFunc("POST /api/auth/password", s.authPassword)
 	s.providerRoutes()
 	s.mux.Handle("/mcp", s.mcpHandler())
 	s.mux.HandleFunc("GET /api/scrape/jobs", s.listScrapeJobs)

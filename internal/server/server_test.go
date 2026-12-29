@@ -8,11 +8,35 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+// attachTestAuth keeps the existing handler tests focused on their own behavior.
+// New auth tests use their own requests without this helper.
+func attachTestAuth(s *Server, request *http.Request) {
+	s.auth.mu.Lock()
+	if s.auth.account == nil {
+		s.auth.account = &authAccount{
+			Username:           "test-admin",
+			PasswordHash:       make([]byte, authPasswordKeyBytes),
+			PasswordSalt:       []byte("0123456789abcdef"),
+			PasswordIterations: 1,
+			SessionSecret:      []byte("0123456789abcdef0123456789abcdef"),
+		}
+		s.auth.loaded = true
+		s.auth.loadErr = nil
+	}
+	secret := append([]byte(nil), s.auth.account.SessionSecret...)
+	s.auth.mu.Unlock()
+	token, _ := newAuthSessionToken(secret, time.Now(), time.Hour, false)
+	request.AddCookie(&http.Cookie{Name: authCookieName, Value: token})
+}
 
 func call(s *Server, method, path, body string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	attachTestAuth(s, request)
+	s.ServeHTTP(w, request)
 	return w
 }
 

@@ -31,6 +31,9 @@ func Handler(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 每次向服务确认是否有更新，避免升级或修改后浏览器继续使用旧脚本。
 		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Path == "/login" {
+			r.URL.Path = "/login.html"
+		}
 		server.ServeHTTP(w, r)
 	})
 }
