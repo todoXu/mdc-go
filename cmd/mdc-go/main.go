@@ -78,10 +78,12 @@ func main() {
 		fatal("[main] 启动失败", "error", err)
 	}
 	mux := http.NewServeMux()
+	mux.Handle("/mcp", app)
 	mux.Handle("/api/", app)
 	mux.Handle("/healthz", app)
 	mux.Handle("/", web.Handler(*assets))
-	httpServer := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second}
+	// 不设置整体读写超时：MCP 工具调用可能执行较长时间，插件包上传也不限制大小。
+	httpServer := &http.Server{Addr: *addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	app.StartWatcher(ctx)

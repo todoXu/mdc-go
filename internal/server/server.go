@@ -85,6 +85,7 @@ type Server struct {
 	jobWake         chan struct{}
 	scrapeSlots     scrapeLimiter
 	jobEvents       jobEventHub
+	mcp             mcpRuntime
 }
 
 func New(dataDir string) (*Server, error) {
@@ -178,6 +179,7 @@ func fail(w http.ResponseWriter, status int, code, message string) {
 
 func (s *Server) routes() {
 	s.providerRoutes()
+	s.mux.Handle("/mcp", s.mcpHandler())
 	s.mux.HandleFunc("GET /api/scrape/jobs", s.listScrapeJobs)
 	s.mux.HandleFunc("GET /api/scrape/events", s.streamJobEvents)
 	s.mux.HandleFunc("GET /api/scrape/jobs/{id}", s.getScrapeJob)
@@ -199,6 +201,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /api/custom-watermarks/{name}", s.deleteCustomWatermark)
 	s.mux.HandleFunc("DELETE /api/scrape/jobs/{id}", s.deleteScrapeJob)
 	s.mux.HandleFunc("GET /api/system/database", s.getScrapeDatabaseStatus)
+	s.mux.HandleFunc("GET /api/mcp/status", s.getMCPStatus)
 	s.mux.HandleFunc("GET /api/system/folders", s.listLocalFolders)
 	s.mux.HandleFunc("GET /api/system/logs", s.getSystemLogs)
 	s.mux.HandleFunc("GET /api/system/logs/export", s.exportSystemLogs)
@@ -377,6 +380,12 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 				fail(w, 400, "invalid_user_config", "头像必须是不超过 1 MB 的 JPG、PNG 或 WebP 图片")
 				return
 			}
+		}
+	}
+	if section == "mcp" {
+		if err := validateMCPConfig(next); err != nil {
+			fail(w, 400, "invalid_mcp_config", err.Error())
+			return
 		}
 	}
 	updated := make(map[string]json.RawMessage, len(s.configs))

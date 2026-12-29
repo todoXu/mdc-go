@@ -18,8 +18,8 @@ import (
 // InstallZIP accepts exactly plugin.json and main.js, either at archive root
 // or under one matching plugin-ID directory. No other files are installed.
 func (r *Registry) InstallZIP(data []byte) (Manifest, error) {
-	if len(data) == 0 || len(data) > 2<<20 {
-		return Manifest{}, issue("invalid_plugin", "插件 ZIP 不得超过 2 MB")
+	if len(data) == 0 {
+		return Manifest{}, issue("invalid_plugin", "插件 ZIP 不能为空")
 	}
 	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -59,21 +59,14 @@ func (r *Registry) InstallZIP(data []byte) (Manifest, error) {
 		if _, ok := files[name]; ok {
 			return Manifest{}, issue("invalid_plugin", "插件包包含重复文件")
 		}
-		limit := int64(1 << 20)
-		if name == "plugin.json" {
-			limit = 64 << 10
-		}
-		if entry.UncompressedSize64 > uint64(limit) {
-			return Manifest{}, issue("invalid_plugin", "插件文件过大")
-		}
 		reader, err := entry.Open()
 		if err != nil {
 			return Manifest{}, issue("invalid_plugin", "无法读取插件包")
 		}
-		content, err := io.ReadAll(io.LimitReader(reader, limit+1))
+		content, err := io.ReadAll(reader)
 		reader.Close()
-		if err != nil || int64(len(content)) > limit {
-			return Manifest{}, issue("invalid_plugin", "插件文件过大或损坏")
+		if err != nil {
+			return Manifest{}, issue("invalid_plugin", "插件文件读取失败或损坏")
 		}
 		files[name] = content
 	}

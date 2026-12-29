@@ -29,10 +29,9 @@ func (s *Server) providerRoutes() {
 	s.mux.HandleFunc("POST /api/providers/{id}/login", s.loginProvider)
 }
 func (s *Server) installProvider(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
-		fail(w, 400, "invalid_plugin", "插件包超过 2 MB 或读取失败")
+		fail(w, 400, "invalid_plugin", "读取插件包失败")
 		return
 	}
 	manifest, err := s.providers.InstallZIP(data)

@@ -122,6 +122,11 @@
     "use_actor_mapping": true,
     "use_tag_mapping": false
   },
+  "mcp": {
+    "allow_write": false,
+    "enabled": false,
+    "token": ""
+  },
   "naming": {
     "file": "{number}",
     "folder": "{actor}/{number}",

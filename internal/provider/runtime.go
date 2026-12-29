@@ -140,9 +140,6 @@ func (p *scriptSource) run(ctx context.Context, c Config, method string, args ..
 	if err != nil {
 		return nil, issue("plugin_error", "无法读取插件脚本")
 	}
-	if len(code) > 1<<20 {
-		return nil, issue("plugin_error", "插件脚本超过 1 MB")
-	}
 	if c.BaseURL == "" {
 		c.BaseURL = p.manifest.BaseURL
 	}

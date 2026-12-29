@@ -11,6 +11,7 @@ import (
 // 日志相关的设置（日志等级、刷新间隔、自动刷新）只影响日志页面；头像设置（Emby 连接、演员刮削）不影响影片刮削。
 var configStopWhitelist = map[string]map[string]bool{
 	"system":  {"log_level": true, "log_refresh_interval": true, "log_auto_refresh": true},
+	"mcp":     {"enabled": true, "token": true, "allow_write": true},
 	"actress": {"emby_config": true, "enabled": true, "overwrite_mode": true, "scrape_info": true, "scrape_pics": true},
 }
 
